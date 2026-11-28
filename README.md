@@ -37,7 +37,9 @@ compatible receivers such as Sony Bravia TVs.
 
 ## Quick start
 
-1. Download the APK from the [latest GitHub release](https://github.com/obegron/lampan/releases/latest).
+ [<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/com.egron.lampan/)
+
+1. Or download the APK from the [latest GitHub release](https://github.com/obegron/lampan/releases/latest).
 2. Install it on a phone running Android 10 or newer.
 3. Put the phone and AirPlay receiver on the same Wi-Fi network.
 4. Open Lampan, tap **Scan**, and select the receiver. You can also enter its IP
