@@ -1,6 +1,7 @@
 package com.egron.lampan.raop
 
 import android.util.Log
+import com.egron.lampan.BuildConfig
 import java.net.DatagramSocket
 import java.net.DatagramPacket
 import java.net.Inet4Address
@@ -9,7 +10,6 @@ import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.security.Security
 import java.util.Random
-import javax.crypto.KeyAgreement
 import org.bouncycastle.crypto.AsymmetricCipherKeyPair
 import org.bouncycastle.crypto.generators.X25519KeyPairGenerator
 import org.bouncycastle.crypto.KeyGenerationParameters
@@ -52,6 +52,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
     private val syncTimeline = RtpNtpTimeline()
     internal var networkClock = NetworkClock()
     @Volatile private var timingRequestsReceived = 0
+    private var classicCrypto: ClassicRaopCrypto? = null
     private val encoder = AlacEncoder()
     private val random = Random() 
 
@@ -96,6 +97,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         firstSyncSent = false
         syncTimeline.reset()
         timingRequestsReceived = 0
+        classicCrypto = null
         
         if (clientInstance == null) { 
             val clientInstanceBytes = ByteArray(8)
@@ -112,11 +114,20 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         serverAddress = InetAddress.getByName(host)
 
         val options = client.sendRequest("OPTIONS", "*", mapOf(
-            "User-Agent" to "Lampan/0.1.0",
+            "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}",
             "DACP-ID" to clientInstance!!,
             "Client-Instance" to clientInstance!!
         ))
         log("OPTIONS code ${options.code}")
+        if (options.code == 401 || options.code == 403) {
+            throw IllegalStateException(
+                "AirPlay 1 OPTIONS rejected: RTSP ${options.code}. " +
+                    "The receiver may require pairing or different access settings, even if no " +
+                    "AirPlay password is set. For HomePod or newer Apple receivers, " +
+                    "try selecting AirPlay 2 in Lampan and leave the password blank " +
+                    "if none is configured. Also check the receiver's AirPlay access settings.",
+            )
+        }
 
         val bcClientKeyPair = generateCurve25519KeyPairBouncyCastle()
         val clientPublicKeyBytes = (bcClientKeyPair.public as X25519PublicKeyParameters).encoded
@@ -129,27 +140,25 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
            "Content-Type" to "application/octet-stream",
            "Client-Instance" to clientInstance!!,
            "DACP-ID" to clientInstance!!,
-           "User-Agent" to "Lampan/0.1.0"
+           "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}"
         )
         
         val authSetup = client.sendRequest("POST", "/auth-setup", authSetupHeaders, rawBody = authRequestBody)
-        if (authSetup.code != 200) {
-            val errorMsg = "AUTH-SETUP failed: ${authSetup.code}"
-            log(errorMsg)
-            throw Exception(errorMsg)
+        if (shouldUseRaopAuthSetupKey(authSetup)) {
+            val serverPublicKey = client.parseAuthSetupResponse(authSetup.rawBody)
+            val agreement = X25519Agreement()
+            agreement.init(bcClientKeyPair.private)
+            val sharedSecret = ByteArray(agreement.agreementSize)
+            agreement.calculateAgreement(X25519PublicKeyParameters(serverPublicKey, 0), sharedSecret, 0)
+            log("AirPlay 1 auth-setup key exchange completed")
+        } else {
+            // Legacy receivers use RSA-wrapped AES keys in SDP instead of auth-setup.
+            classicCrypto = ClassicRaopCrypto()
+            log("Receiver does not implement auth-setup; using classic RAOP AES encryption")
         }
-        
+
         delay(200)
-        
-        val serverCurve25519PublicKeyBytes = client.parseAuthSetupResponse(authSetup.rawBody)
-        val bcAgreement = X25519Agreement()
-        bcAgreement.init(bcClientKeyPair.private)
-        val serverBCPublicKeyParams = X25519PublicKeyParameters(serverCurve25519PublicKeyBytes, 0)
-        val sharedSecretBytes = ByteArray(bcAgreement.agreementSize)
-        bcAgreement.calculateAgreement(serverBCPublicKeyParams, sharedSecretBytes, 0)
-        
-        log("Shared Secret (first 8 bytes): ${sharedSecretBytes.take(8).joinToString("") { "%02x".format(it) }}...")
-        
+
         // Announce AppleLossless (ALAC)
         val rtpMapLine = "a=rtpmap:96 AppleLossless"
 
@@ -161,13 +170,14 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
              "m=audio 0 RTP/AVP 96\r\n" +
              "$rtpMapLine\r\n" +
              "a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n" +
+             (classicCrypto?.sdpAttributes() ?: "") +
              "a=min-latency:${AirPlaySyncPacket.MIN_LATENCY_FRAMES}"
 
         val announceHeaders = mapOf(
             "Content-Type" to "application/sdp",
             "Client-Instance" to clientInstance!!,
             "DACP-ID" to clientInstance!!,
-            "User-Agent" to "Lampan/0.1.0"
+            "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}"
         )
 
         val announce = client.sendRequest("ANNOUNCE", "rtsp://$clientIp/$sessionId", 
@@ -196,7 +206,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         val setupHeaders = mapOf(
              "Client-Instance" to clientInstance!!,
              "DACP-ID" to clientInstance!!,
-             "User-Agent" to "Lampan/0.1.0",
+             "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}",
              "Transport" to "RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;control_port=$clientControlPort;timing_port=$clientTimingPort"
         )
         
@@ -227,7 +237,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         val recordHeaders = mutableMapOf(
              "Client-Instance" to clientInstance!!,
              "DACP-ID" to clientInstance!!,
-             "User-Agent" to "Lampan/0.1.0",
+             "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}",
              "Range" to "npt=0-",
              "RTP-Info" to "seq=$rtpSeqNum;rtptime=$rtpTimestamp"
         )
@@ -373,7 +383,8 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
                 marker = packetCount == 0L // Set marker bit for the first audio packet
             )
             
-            val packetBytes = packet.toByteArray()
+            val plainPacket = packet.toByteArray()
+            val packetBytes = classicCrypto?.encryptRaopAudioPacket(plainPacket) ?: plainPacket
             if (serverAddress != null) {
                 val dp = DatagramPacket(packetBytes, packetBytes.size, serverAddress!!, serverAudioPort)
                 clientAudioSocket?.send(dp)
@@ -416,7 +427,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         sendSyncPacket(first = false)
     }
 
-    fun setVolume(vol: Float) {
+    fun setVolume(vol: Float, strict: Boolean = false) {
         val clampedVol = vol.coerceIn(0.0f, 1.0f)
         val db = if (clampedVol == 0.0f) -144.0f else (clampedVol * 30.0f) - 30.0f
         
@@ -426,13 +437,15 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
                 "Content-Type" to "text/parameters",
                 "Client-Instance" to clientInstance!!,
                 "DACP-ID" to clientInstance!!,
-                "User-Agent" to "Lampan/0.1.0"
+                "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}"
             )
             if (serverSession != null) {
                 headers["Session"] = serverSession!!
             }
-            client.sendRequest("SET_PARAMETER", "rtsp://$host:$port/${sessionId!!}", headers, body = content)
+            val response = client.sendRequest("SET_PARAMETER", "rtsp://$host:$port/${sessionId!!}", headers, body = content)
+            if (strict) check(response.code in 200..299) { "Receiver rejected volume (RTSP ${response.code})" }
         } catch (e: Exception) {
+            if (strict) throw e
             e.printStackTrace()
         }
     }
@@ -442,7 +455,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
             "Content-Type" to "text/parameters",
             "Client-Instance" to clientInstance!!,
             "DACP-ID" to clientInstance!!,
-            "User-Agent" to "Lampan/0.1.0",
+            "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}",
         )
         serverSession?.let { headers["Session"] = it }
         val response = client.sendRequest(
@@ -459,7 +472,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
             val headers = mutableMapOf(
                 "Client-Instance" to clientInstance!!,
                 "DACP-ID" to clientInstance!!,
-                "User-Agent" to "Lampan/0.1.0"
+                "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}"
             )
             if (serverSession != null) {
                 headers["Session"] = serverSession!!
@@ -469,6 +482,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
             e.printStackTrace()
         }
         client.close()
+        classicCrypto = null
         clientControlSocket?.close()
         clientTimingSocket?.close()
         clientAudioSocket?.close()
