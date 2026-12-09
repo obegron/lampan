@@ -68,9 +68,15 @@ class RaopAuthSetupTest {
 
     @Test
     fun selectsClassicEncryptionOnlyWhenAuthSetupIsUnsupported() {
-        val replies = listOf(200, 404, 405, 501).map { it to ByteArray(0) } +
-            (200 to ByteArray(32) { (it + 1).toByte() })
-        for ((status, authBody) in replies) {
+        val replies = listOf(
+            Triple(200, ByteArray(0), "AirTunes/105.1"),
+            Triple(404, ByteArray(0), "AirTunes/105.1"),
+            Triple(405, ByteArray(0), "AirTunes/105.1"),
+            Triple(500, ByteArray(0), "AirTunes/105.1"),
+            Triple(501, ByteArray(0), "AirTunes/105.1"),
+            Triple(200, ByteArray(32) { (it + 1).toByte() }, "AirTunes/105.1"),
+        )
+        for ((status, authBody, server) in replies) {
             ServerSocket(0).use { server ->
                 val methods = mutableListOf<String>()
                 var sdp = ""
@@ -99,6 +105,7 @@ class RaopAuthSetupTest {
                                 val responseBody = if (index == 1) authBody else ByteArray(0)
                                 socket.getOutputStream().write(
                                     ("RTSP/1.0 $code Test\r\nCSeq: ${index + 1}\r\n" +
+                                        "Server: $server\r\n" +
                                         "Content-Length: ${responseBody.size}\r\n\r\n").toByteArray() + responseBody,
                                 )
                                 socket.getOutputStream().flush()
