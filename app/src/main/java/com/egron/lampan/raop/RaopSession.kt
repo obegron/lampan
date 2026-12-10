@@ -143,8 +143,14 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
            "User-Agent" to "Lampan/${BuildConfig.VERSION_NAME}"
         )
         
-        val authSetup = client.sendRequest("POST", "/auth-setup", authSetupHeaders, rawBody = authRequestBody)
-        if (shouldUseRaopAuthSetupKey(authSetup)) {
+        val authSetup = if (receiverMayImplementAuthSetup(options)) {
+            client.sendRequest("POST", "/auth-setup", authSetupHeaders, rawBody = authRequestBody)
+                .also { log("AUTH-SETUP code ${it.code}") }
+        } else {
+            log("OPTIONS does not list POST; skipping auth-setup")
+            null
+        }
+        if (authSetup != null && shouldUseRaopAuthSetupKey(authSetup)) {
             val serverPublicKey = client.parseAuthSetupResponse(authSetup.rawBody)
             val agreement = X25519Agreement()
             agreement.init(bcClientKeyPair.private)

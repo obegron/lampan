@@ -68,7 +68,7 @@ class RaopAuthSetupTest {
 
     @Test
     fun selectsClassicEncryptionOnlyWhenAuthSetupIsUnsupported() {
-        val replies = listOf(200, 404, 405, 501).map { it to ByteArray(0) } +
+        val replies = listOf(200, 404, 405, 500, 501, 503).map { it to ByteArray(0) } +
             (200 to ByteArray(32) { (it + 1).toByte() })
         for ((status, authBody) in replies) {
             ServerSocket(0).use { server ->
@@ -140,8 +140,22 @@ class RaopAuthSetupTest {
     }
 
     @Test
-    fun authenticationAndUnexpectedServerErrorsRemainFailures() {
-        for (status in listOf(401, 403, 500)) {
+    fun receiverMethodListDecidesWhetherAuthSetupIsTried() {
+        fun options(vararg headers: Pair<String, String>) = RtspResponse(200, mapOf(*headers), "")
+        // shairport-sync 4.3.7 lists its methods without POST.
+        assertFalse(receiverMayImplementAuthSetup(options(
+            "Public" to "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER",
+        )))
+        assertTrue(receiverMayImplementAuthSetup(options(
+            "Public" to "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER, POST, GET",
+        )))
+        assertTrue(receiverMayImplementAuthSetup(options("public" to "OPTIONS,post")))
+        assertTrue(receiverMayImplementAuthSetup(options()))
+    }
+
+    @Test
+    fun authenticationDemandsRemainFailures() {
+        for (status in listOf(401, 403, 470)) {
             val error = assertThrows(IllegalStateException::class.java) {
                 shouldUseRaopAuthSetupKey(RtspResponse(status, emptyMap(), ""))
             }
