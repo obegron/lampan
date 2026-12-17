@@ -32,6 +32,10 @@ compatible receivers such as Sony Bravia TVs.
   password storage, and quiet identity/reachability checks.
 - **Multi-receiver streaming** across AirPlay 1, AirPlay 2, or a
   mixture of both using one shared RTP/NTP start timeline.
+- **Per-speaker audio channel**: play Stereo, Left only, Right only or Mono on
+  each speaker, so two speakers can form a stereo pair.
+- **Now-playing information** (title, artist, artwork) on AirPlay 1 and AirPlay 2
+  receivers in the Now Playing build.
 - **Background playback and volume control** while using other apps or with the
   phone locked.
 

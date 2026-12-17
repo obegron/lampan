@@ -7,6 +7,8 @@ Features include:
 * Native encrypted AirPlay 2 for compatible receivers such as Sony Bravia TVs
 * Automatic receiver discovery and remembered device capabilities
 * Multi-receiver streaming with manual synchronization adjustments
+* Per-speaker audio channel (stereo, left, right or mono) to play two speakers as a stereo pair
+* Song title, artist and artwork on AirPlay speakers and TVs (Now Playing build)
 * Background streaming and volume control
 * Secure local storage for successfully verified receiver access
 

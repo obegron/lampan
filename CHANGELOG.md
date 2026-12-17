@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.7.0
+
+- Add a per-speaker audio channel: Stereo, Left only, Right only or Mono. Two
+  speakers can now play as a stereo pair, for example a pair of rear speakers.
+  Speakers named "left" and "right" get a one-tap pairing suggestion, the
+  Volume card warns when a channel isn't playing on any speaker, and a
+  left/right test tone checks the setup.
+- Send now-playing title, artist, album, artwork and progress to AirPlay 1
+  receivers. Receivers show "Lampan" until song information is available.
+- Ask for notification access while streaming, so song information can be
+  shown on speakers and TVs without visiting Settings first.
+- Show legacy AirPlay 1 receivers that don't support status checks, such as
+  shairport-sync, as available instead of unavailable.
+- Fix speakers discovered at an IPv6 address failing to connect.
+- Hide Connection options for speakers with no protocol choice.
+- Multi-speaker playback is no longer marked experimental.
+
 ## v0.6.4
 
 - Fix AirPlay 1 playback on Kodi/LibreELEC receivers by announcing an
