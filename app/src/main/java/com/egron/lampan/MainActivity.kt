@@ -97,6 +97,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.res.painterResource
+import com.egron.lampan.audio.ChannelMode
+import com.egron.lampan.audio.playChannelTestTone
 import com.egron.lampan.raop.AirPlayDevice
 import com.egron.lampan.raop.AirPlay2Client
 import com.egron.lampan.raop.AirPlayDiscovery
@@ -317,6 +319,14 @@ fun MainScreen(
     var hasSavedAirPlay2Password by remember { mutableStateOf(false) }
     var confirmForgetAirPlay2Pairing by remember { mutableStateOf(false) }
     var receiverPendingRemoval by remember { mutableStateOf<AirPlayDevice?>(null) }
+    var channelRevision by remember { mutableStateOf(0) }
+    val receiverChannels = remember(knownDevices, channelRevision) {
+        knownDevices.associate { device ->
+            val address = preferredReceiverAddress(device)
+            address to prefsManager.getReceiverChannel(address)
+        }
+    }
+    var channelSheetAddress by remember { mutableStateOf<String?>(null) }
     var volume by remember { mutableStateOf(prefsManager.getVolume()) }
     var mutePhoneMediaEnabled by remember { mutableStateOf(prefsManager.isPhoneMediaMuteEnabled()) }
     var phoneMediaMuted by remember { mutableStateOf(false) }
@@ -352,6 +362,13 @@ fun MainScreen(
     var hasSearched by remember { mutableStateOf(false) }
     var discoveredDevices by remember { mutableStateOf(emptyList<AirPlayDevice>()) }
     val discovery = remember { AirPlayDiscovery(context) }
+
+    fun setChannel(address: String, mode: ChannelMode) {
+        prefsManager.saveReceiverChannel(address, mode)
+        channelRevision++
+        // The service ignores speakers that aren't part of the current stream.
+        if (isConnected) setReceiverChannel(context, address, mode)
+    }
 
     val rememberCurrentCapabilities: () -> Unit = {
         val (host, port) = parseIpAndPort(ipAddress)
@@ -658,6 +675,18 @@ fun MainScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    channelSheetAddress?.let { address ->
+        SpeakerChannelSheet(
+            speakerName = knownDevices.firstOrNull { preferredReceiverAddress(it) == address }?.name
+                ?: prefsManager.getAirPlayCapabilities(address)?.name
+                ?: address,
+            mode = receiverChannels[address] ?: prefsManager.getReceiverChannel(address),
+            streaming = isConnected,
+            onSelect = { mode -> setChannel(address, mode) },
+            onDismiss = { channelSheetAddress = null },
         )
     }
 
@@ -1012,6 +1041,8 @@ fun MainScreen(
                                 } else {
                                     receiverReachabilityByAddress[deviceAddress]
                                 },
+                                channel = receiverChannels[deviceAddress] ?: ChannelMode.STEREO,
+                                onChannel = { channelSheetAddress = deviceAddress },
                                 onConfigure = {
                                     showReceiverOptions = true
                                     selectedDevice = device
@@ -1083,6 +1114,29 @@ fun MainScreen(
                                 }
                             }
                         }
+                    }
+                    val pairNames = knownDevices
+                        .filter { preferredReceiverAddress(it) in selectedReceiverAddresses }
+                        .associate { preferredReceiverAddress(it) to it.name }
+                    val pairRoles = stereoPairRoles(pairNames)?.takeIf { roles ->
+                        val (first, second) = roles.keys.toList()
+                        roles.keys.all { receiverChannels[it] == ChannelMode.STEREO } &&
+                            !prefsManager.isSameSpeaker(first, second) &&
+                            !prefsManager.isStereoPairTipDismissed(roles.keys)
+                    }
+                    if (pairRoles != null && !isAddingDevice) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        StereoPairTip(
+                            leftName = pairNames.getValue(pairRoles.entries.first { it.value == ChannelMode.LEFT }.key),
+                            rightName = pairNames.getValue(pairRoles.entries.first { it.value == ChannelMode.RIGHT }.key),
+                            onUsePair = {
+                                pairRoles.forEach { (address, mode) -> setChannel(address, mode) }
+                            },
+                            onDismiss = {
+                                prefsManager.dismissStereoPairTip(pairRoles.keys)
+                                channelRevision++
+                            },
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -1640,6 +1694,14 @@ fun MainScreen(
                     names = receiverVolumes.keys.associateWith { address ->
                         prefsManager.getAirPlayCapabilities(address)?.name ?: address
                     },
+                    missingChannelNotice = missingChannelNotice(
+                        receiverVolumes.keys.map { receiverChannels[it] ?: prefsManager.getReceiverChannel(it) },
+                    ),
+                    onFixChannel = {
+                        channelSheetAddress = receiverVolumes.keys.firstOrNull { address ->
+                            (receiverChannels[address] ?: prefsManager.getReceiverChannel(address)) != ChannelMode.STEREO
+                        }
+                    },
                     onChange = { address, percent ->
                         val requestId = ++volumeRequestId
                         val intent = Intent(context, AudioCaptureService::class.java).apply {
@@ -1889,6 +1951,20 @@ private fun SettingsScreen(
                 enabled = !phoneMediaMuted,
             ) {
                 Text(if (phoneMediaMuted) "Phone media is muted" else "Play local test sound")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "While streaming, play a low tone on the left channel, then a higher tone " +
+                    "on the right, to check each speaker's audio channel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = { playChannelTestTone() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Play left/right test")
             }
         }
 
@@ -2181,23 +2257,27 @@ private fun DeviceRow(
     device: AirPlayDevice,
     selected: Boolean = false,
     status: ReceiverReachability? = null,
+    channel: ChannelMode = ChannelMode.STEREO,
+    onChannel: (() -> Unit)? = null,
     onConfigure: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var showDeviceMenu by remember { mutableStateOf(false) }
+    val hasMenu = onChannel != null || onConfigure != null || onRemove != null
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
                     this.selected = selected
-                    stateDescription = if (selected) "Selected" else "Not selected"
+                    stateDescription = (if (selected) "Selected" else "Not selected") +
+                        if (channel != ChannelMode.STEREO) ", ${channel.spokenLabel}" else ""
                 }
                 .combinedClickable(
                     role = Role.Checkbox,
                     onClick = onClick,
-                    onLongClick = if (onConfigure != null || onRemove != null) {
+                    onLongClick = if (hasMenu) {
                         { showDeviceMenu = true }
                     } else {
                         null
@@ -2220,18 +2300,22 @@ private fun DeviceRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = device.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = when (status) {
-                            ReceiverReachability.CHECKING -> device.protocolLabel
-                            ReceiverReachability.UNREACHABLE -> "Unavailable"
-                            ReceiverReachability.DIFFERENT_RECEIVER -> "Address changed"
-                            ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> "Available"
-                            else -> device.protocolLabel
-                        } + if (selected) " · Selected" else "",
+                        text = deviceStatusText(
+                            baseStatus = when (status) {
+                                ReceiverReachability.CHECKING -> device.protocolLabel
+                                ReceiverReachability.UNREACHABLE -> "Unavailable"
+                                ReceiverReachability.DIFFERENT_RECEIVER -> "Address changed"
+                                ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> "Available"
+                                else -> device.protocolLabel
+                            },
+                            selected = selected,
+                            channel = channel,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (onConfigure != null || onRemove != null) {
+                if (hasMenu) {
                     IconButton(onClick = { showDeviceMenu = true }) {
                         Icon(painterResource(R.drawable.ic_more_vert),
                             contentDescription = "Options for ${device.name}")
@@ -2243,6 +2327,15 @@ private fun DeviceRow(
             expanded = showDeviceMenu,
             onDismissRequest = { showDeviceMenu = false },
         ) {
+            onChannel?.let { chooseChannel ->
+                DropdownMenuItem(
+                    text = { Text("Audio channel") },
+                    onClick = {
+                        showDeviceMenu = false
+                        chooseChannel()
+                    },
+                )
+            }
             onConfigure?.let { configure ->
                 DropdownMenuItem(
                     text = { Text("Connection options") },
@@ -2325,6 +2418,15 @@ private fun removeReceiverFromStream(context: Context, receiver: String) {
     val intent = Intent(context, AudioCaptureService::class.java).apply {
         action = "REMOVE_RECEIVER"
         putExtra("RECEIVER", receiver)
+    }
+    context.startService(intent)
+}
+
+private fun setReceiverChannel(context: Context, receiver: String, mode: ChannelMode) {
+    val intent = Intent(context, AudioCaptureService::class.java).apply {
+        action = AudioCaptureService.ACTION_SET_RECEIVER_CHANNEL
+        putExtra(AudioCaptureService.EXTRA_CHANNEL_RECEIVER, receiver)
+        putExtra(AudioCaptureService.EXTRA_CHANNEL_MODE, mode.name)
     }
     context.startService(intent)
 }

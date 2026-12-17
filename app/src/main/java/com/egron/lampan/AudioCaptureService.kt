@@ -14,6 +14,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.egron.lampan.R
+import com.egron.lampan.audio.ChannelMode
+import com.egron.lampan.audio.remapStereoPcm16
 import com.egron.lampan.calibration.CalibrationProtocol
 import com.egron.lampan.calibration.CalibrationSignal
 import com.egron.lampan.audio.AudioCapture
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
+import java.util.EnumMap
 
 class AudioCaptureService : Service() {
 
@@ -46,6 +49,7 @@ class AudioCaptureService : Service() {
         var probeFrame: Long = Long.MAX_VALUE,
     )
     private var calibration: CalibrationRun? = null
+    private var receiverChannels = emptyMap<String, ChannelMode>()
     private val receiverChangeMutex = Mutex()
     private val scope = CoroutineScope(Dispatchers.IO)
     @Volatile private var currentVolume = DEFAULT_INITIAL_VOLUME
@@ -168,6 +172,12 @@ class AudioCaptureService : Service() {
                     scope.launch { setReceiverDelay(address, delayMs) }
                 }
             }
+            ACTION_SET_RECEIVER_CHANNEL -> {
+                val address = intent.getStringExtra(EXTRA_CHANNEL_RECEIVER).orEmpty()
+                val mode = intent.getStringExtra(EXTRA_CHANNEL_MODE)
+                    ?.let { name -> ChannelMode.entries.firstOrNull { it.name == name } }
+                if (address.isNotEmpty() && mode != null) setReceiverChannel(address, mode)
+            }
             ACTION_SET_GROUP_DELAYS -> {
                 val addresses = intent.getStringArrayListExtra(EXTRA_DELAY_RECEIVERS).orEmpty()
                 val delays = intent.getIntegerArrayListExtra(EXTRA_RECEIVER_DELAYS_MS).orEmpty()
@@ -264,6 +274,7 @@ class AudioCaptureService : Service() {
                 receiverDelaysMs = requestedReceivers.associateWith { address ->
                     requestedDelaysMs[address]?.coerceIn(0, MAX_RECEIVER_DELAY_MS) ?: 0
                 }
+                receiverChannels = requestedReceivers.associateWith(preferences::getReceiverChannel)
             }
             
             lateinit var capture: AudioCapture
@@ -292,8 +303,14 @@ class AudioCaptureService : Service() {
                     }
                     val run = calibration
                     if (run == null) {
-                        receiverSessions.values.forEach { it.sendFrame(pcmData) }
+                        // Speakers with the same channel mode share one remapped copy.
+                        val remapped = EnumMap<ChannelMode, ByteArray>(ChannelMode::class.java)
+                        receiverSessions.forEach { (address, session) ->
+                            val mode = receiverChannels[address] ?: ChannelMode.STEREO
+                            session.sendFrame(remapped.getOrPut(mode) { remapStereoPcm16(pcmData, mode) })
+                        }
                     } else {
+                        // Calibration probes are never remapped.
                         val silence = ByteArray(pcmData.size)
                         val probe = CalibrationSignal.pcm(timeline.nextFrame - run.probeFrame, pcmData.size / 4)
                         receiverSessions.forEach { (address, session) ->
@@ -443,6 +460,7 @@ class AudioCaptureService : Service() {
                     speakerVolumes = speakerVolumes.add(address, (receiverVolume * 100).roundToInt())
                     currentVolume = speakerVolumes.group / 100f
                     receiverDelaysMs = receiverDelaysMs + (address to 0)
+                    receiverChannels = receiverChannels + (address to preferences.getReceiverChannel(address))
                 }
                 sendStatusBroadcast(
                     "[Group] ${target.name} joined at the next shared audio frame",
@@ -476,6 +494,7 @@ class AudioCaptureService : Service() {
                         speakerVolumes = speakerVolumes.remove(address)
                         currentVolume = speakerVolumes.group / 100f
                         receiverDelaysMs = receiverDelaysMs - address
+                        receiverChannels = receiverChannels - address
                     }
                 }
             }
@@ -584,6 +603,12 @@ class AudioCaptureService : Service() {
 
     private fun hasActiveStream(): Boolean =
         captureStarted || audioCapture != null || receiverSessionAddresses().isNotEmpty()
+
+    private fun setReceiverChannel(address: String, mode: ChannelMode) {
+        synchronized(receiverSessionLock) {
+            if (address in receiverSessions) receiverChannels = receiverChannels + (address to mode)
+        }
+    }
 
     private fun setReceiverDelay(address: String, delayMs: Int) {
         val applied = synchronized(receiverSessionLock) {
@@ -726,6 +751,7 @@ class AudioCaptureService : Service() {
                 groupTimeline = null
                 calibration = null
                 receiverDelaysMs = emptyMap()
+                receiverChannels = emptyMap()
                 speakerVolumes = SpeakerVolumes()
             }
         }
@@ -868,6 +894,9 @@ class AudioCaptureService : Service() {
         const val ACTION_REFRESH_PHONE_MUTE = "com.egron.lampan.REFRESH_PHONE_MUTE"
         const val ACTION_SET_RECEIVER_DELAY = "com.egron.lampan.SET_RECEIVER_DELAY"
         const val ACTION_SET_GROUP_DELAYS = "com.egron.lampan.SET_GROUP_DELAYS"
+        const val ACTION_SET_RECEIVER_CHANNEL = "com.egron.lampan.SET_RECEIVER_CHANNEL"
+        const val EXTRA_CHANNEL_RECEIVER = "CHANNEL_RECEIVER"
+        const val EXTRA_CHANNEL_MODE = "CHANNEL_MODE"
         const val EXTRA_ACTIVE_RECEIVERS = "ACTIVE_RECEIVERS"
         const val EXTRA_RECEIVER_ERROR = "RECEIVER_ERROR"
         const val EXTRA_IS_STREAMING = "IS_STREAMING"
