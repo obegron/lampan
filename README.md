@@ -30,7 +30,7 @@ compatible receivers such as Sony Bravia TVs.
   receiver records merged into one device.
 - **Known receivers** with remembered capabilities, protocol preference, secure
   password storage, and quiet identity/reachability checks.
-- **Multi-receiver streaming (experimental)** across AirPlay 1, AirPlay 2, or a
+- **Multi-receiver streaming** across AirPlay 1, AirPlay 2, or a
   mixture of both using one shared RTP/NTP start timeline.
 - **Background playback and volume control** while using other apps or with the
   phone locked.
@@ -58,7 +58,7 @@ with Android Keystore.
 | AirPlay 1 / RAOP | Tested with IKEA Symfonisk; preferred automatically on dual-protocol Sonos devices. |
 | AirPlay 2 realtime ALAC + NTP | Tested with a Sony Bravia, including pairing, encrypted audio, and volume control. |
 | AirPlay 2 receivers requiring PTP | Not available to an ordinary Android app because PTP uses privileged UDP ports 319/320. Lampan uses AirPlay 1 when the receiver also offers it. |
-| Multiple receivers | Supported experimentally; different receiver buffers can still introduce a fixed audible offset. |
+| Multiple receivers | Supported. Different receiver buffers can introduce a fixed audible offset; use Speaker timing or microphone calibration to correct it. |
 
 ## Build variants
 
@@ -110,8 +110,8 @@ Run both unit-test variants with:
   that restriction.
 - Native AirPlay 2 currently implements the realtime ALAC/NTP route, not buffered
   AAC/PTP playback.
-- Mixed receiver groups remain experimental because different hardware can apply
-  different fixed buffering delays.
+- Mixed receiver groups can need a timing adjustment because different hardware
+  can apply different fixed buffering delays.
 
 ## Project
 

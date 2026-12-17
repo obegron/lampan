@@ -1360,7 +1360,7 @@ fun MainScreen(
                 if (selectedDevice != null) {
                     Text(
                         text = if (selectedReceiverAddresses.size > 1) {
-                            "${selectedReceiverAddresses.size} speakers selected · group playback is experimental."
+                            "Play on ${selectedReceiverAddresses.size} speakers together"
                         } else {
                             "Play on ${selectedDevice?.name}"
                         },
