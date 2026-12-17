@@ -1044,7 +1044,13 @@ fun MainScreen(
                                 },
                                 channel = receiverChannels[deviceAddress] ?: ChannelMode.STEREO,
                                 onChannel = { channelSheetAddress = deviceAddress },
-                                onConfigure = {
+                                // Only offer connection options when there's a protocol
+                                // to choose; the picker is hidden for single-protocol
+                                // speakers and during group playback.
+                                onConfigure = if (
+                                    device.airPlay1Port == null || device.airPlay2Port == null ||
+                                    selectedReceiverAddresses.size > 1
+                                ) null else ({
                                     showReceiverOptions = true
                                     selectedDevice = device
                                     receiverProtocol = device.preferredProtocol
@@ -1052,7 +1058,7 @@ fun MainScreen(
                                     addDeviceReturnState = null
                                     isScanning = false
                                     updateIpAddress(deviceAddress)
-                                },
+                                }),
                                 onRemove = { receiverPendingRemoval = device },
                             ) {
                                 val protocol = device.preferredProtocol
