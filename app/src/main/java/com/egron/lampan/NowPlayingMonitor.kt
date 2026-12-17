@@ -182,11 +182,13 @@ internal class NowPlayingMonitor(
         active.firstOrNull { it.playbackState?.state in PLAYING_STATES }
             ?: active.firstOrNull { it.metadata != null }
 
+    // Package visibility often hides other apps' labels. An empty title makes
+    // the AirPlay sessions show "Lampan" rather than a raw package name.
     private fun applicationLabel(packageName: String): String =
         runCatching {
             val info = appContext.packageManager.getApplicationInfo(packageName, 0)
             appContext.packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault(packageName)
+        }.getOrDefault("")
 
     private fun artworkKey(
         packageName: String,

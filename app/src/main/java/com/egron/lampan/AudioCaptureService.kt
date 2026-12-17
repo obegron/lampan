@@ -878,6 +878,7 @@ class AudioCaptureService : Service() {
         }
 
         fun updateNowPlaying(info: NowPlayingInfo?) {
+            airPlay1?.updateNowPlaying(info)
             airPlay2?.updateNowPlaying(info)
         }
 
