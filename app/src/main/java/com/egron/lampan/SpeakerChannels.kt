@@ -41,10 +41,28 @@ internal fun missingSides(modes: Collection<ChannelMode>): Set<StereoSide> {
 
 internal fun missingChannelNotice(modes: Collection<ChannelMode>): String? =
     when (missingSides(modes)) {
-        setOf(StereoSide.LEFT) -> "Left channel isn't playing on any speaker."
-        setOf(StereoSide.RIGHT) -> "Right channel isn't playing on any speaker."
+        setOf(StereoSide.LEFT) -> "No speaker is playing the left channel."
+        setOf(StereoSide.RIGHT) -> "No speaker is playing the right channel."
         else -> null
     }
+
+/**
+ * The speaker to open when fixing a missing channel: prefer one whose name
+ * marks it as the missing side (e.g. "Rear Right" when right is missing),
+ * then any speaker not on Stereo.
+ */
+internal fun <K> speakerToFixChannel(
+    channels: Map<K, ChannelMode>,
+    names: Map<K, String>,
+): K? {
+    val missing = missingSides(channels.values).singleOrNull() ?: return null
+    val word = if (missing == StereoSide.LEFT) leftWord else rightWord
+    val other = if (missing == StereoSide.LEFT) rightWord else leftWord
+    return channels.keys.firstOrNull { key ->
+        val name = names[key].orEmpty()
+        word.containsMatchIn(name) && !other.containsMatchIn(name)
+    } ?: channels.entries.firstOrNull { it.value != ChannelMode.STEREO }?.key
+}
 
 private val leftWord = Regex("""\bleft\b""", RegexOption.IGNORE_CASE)
 private val rightWord = Regex("""\bright\b""", RegexOption.IGNORE_CASE)

@@ -1,6 +1,12 @@
 package com.egron.lampan
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +69,8 @@ internal fun SpeakerChannelContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // Scrolls when large text makes the options taller than the sheet.
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 16.dp)
             .navigationBarsPadding(),
@@ -70,6 +78,7 @@ internal fun SpeakerChannelContent(
         Text(
             "Audio channel",
             style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() },
         )
         Text(
@@ -88,7 +97,8 @@ internal fun SpeakerChannelContent(
                             selected = option == mode,
                             role = Role.RadioButton,
                             onClick = { onSelect(option) },
-                        ),
+                        )
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(selected = option == mode, onClick = null)
@@ -123,35 +133,22 @@ internal fun SpeakerChannelContent(
     }
 }
 
-/** Inline suggestion shown when two selected speakers are named as a left/right pair. */
-@Composable
-internal fun StereoPairTip(
-    leftName: String,
-    rightName: String,
-    onUsePair: () -> Unit,
-    onDismiss: () -> Unit,
-) = InlineTip(
-    title = "Play as a stereo pair?",
-    body = "$leftName plays the left channel and $rightName plays the right channel.",
-    confirmLabel = "Use as pair",
-    onConfirm = onUsePair,
-    onDismiss = onDismiss,
-)
+internal data class TipAction(val label: String, val onClick: () -> Unit)
 
-/** A quiet, dismissible suggestion card with one action. */
+/** A quiet suggestion or confirmation card. TalkBack announces it when it appears. */
 @Composable
 internal fun InlineTip(
     title: String,
     body: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
+    actions: List<TipAction>,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -164,28 +161,71 @@ internal fun InlineTip(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) { Text("Not now") }
-                TextButton(onClick = onConfirm) { Text(confirmLabel) }
+                actions.forEach { action ->
+                    TextButton(onClick = action.onClick) { Text(action.label) }
+                }
             }
         }
     }
 }
 
-/** One quiet line warning that half of the stereo image isn't playing anywhere. */
+/** Suggestion shown when two selected speakers are named as a left/right pair. */
 @Composable
-internal fun MissingChannelNotice(notice: String, onFix: () -> Unit) {
-    Row(
+internal fun StereoPairTip(onUsePair: () -> Unit, onNotNow: () -> Unit) = InlineTip(
+    title = "Play as a stereo pair?",
+    body = "The left speaker plays the left channel and the right speaker plays the right.",
+    actions = listOf(TipAction("Not now", onNotNow), TipAction("Use as pair", onUsePair)),
+)
+
+/** Confirms "Use as pair" in place of the tip, with undo and a way to hear it. */
+@Composable
+internal fun StereoPairConfirmation(
+    leftName: String,
+    rightName: String,
+    streaming: Boolean,
+    onUndo: () -> Unit,
+    onPlayTest: () -> Unit,
+    onDone: () -> Unit,
+) = InlineTip(
+    title = "Stereo pair on",
+    body = "$leftName plays left, $rightName plays right.",
+    actions = buildList {
+        add(TipAction("Undo", onUndo))
+        if (streaming) add(TipAction("Play test", onPlayTest))
+        add(TipAction("Done", onDone))
+    },
+)
+
+/** Warns that half of the stereo image isn't playing on any speaker. */
+@Composable
+internal fun MissingChannelWarning(notice: String, onFix: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            notice,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onFix) { Text("Change") }
+        Row(
+            modifier = Modifier.padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_warning),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onFix) {
+                Text("Fix", color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        }
     }
 }

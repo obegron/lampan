@@ -70,24 +70,39 @@ class SpeakerChannelSheetTest {
     }
 
     @Test
-    fun volumeCardShowsMissingChannelNotice() {
+    fun missingChannelWarningOffersFix() {
         var fixes = 0
         compose.setContent {
             MaterialTheme {
-                SpeakerVolumeCard(
-                    groupPercent = 50,
-                    levels = mapOf("left" to 50),
-                    names = mapOf("left" to "Rear Left"),
-                    revision = 0,
-                    acknowledgement = 0L,
-                    onChange = { _, _ -> 0L },
-                    missingChannelNotice = "Right channel isn't playing on any speaker.",
-                    onFixChannel = { fixes++ },
+                MissingChannelWarning(
+                    notice = "No speaker is playing the right channel.",
+                    onFix = { fixes++ },
                 )
             }
         }
-        compose.onNodeWithText("Right channel isn't playing on any speaker.").assertIsDisplayed()
-        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("No speaker is playing the right channel.").assertIsDisplayed()
+        compose.onNodeWithText("Fix").performClick()
         assertEquals(1, fixes)
+    }
+
+    @Test
+    fun pairConfirmationOffersUndoAndTestWhileStreaming() {
+        var undone = 0
+        compose.setContent {
+            MaterialTheme {
+                StereoPairConfirmation(
+                    leftName = "Rear Left",
+                    rightName = "Rear Right",
+                    streaming = true,
+                    onUndo = { undone++ },
+                    onPlayTest = {},
+                    onDone = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Stereo pair on").assertIsDisplayed()
+        compose.onNodeWithText("Play test").assertIsDisplayed()
+        compose.onNodeWithText("Undo").performClick()
+        assertEquals(1, undone)
     }
 }

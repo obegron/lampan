@@ -364,6 +364,22 @@ fun MainScreen(
     var discoveredDevices by remember { mutableStateOf(emptyList<AirPlayDevice>()) }
     val discovery = remember { AirPlayDiscovery(context) }
 
+    // Stereo pair suggestion. "Not now" hides it until the app restarts;
+    // after "Use as pair" a confirmation with undo replaces it.
+    var pairTipHidden by remember { mutableStateOf(emptySet<Set<String>>()) }
+    var pairConfirmation by remember { mutableStateOf<Map<String, ChannelMode>?>(null) }
+    val pairNames = knownDevices
+        .filter { preferredReceiverAddress(it) in selectedReceiverAddresses }
+        .associate { preferredReceiverAddress(it) to it.name }
+    val pairRoles = stereoPairRoles(pairNames)?.takeIf { roles ->
+        val (first, second) = roles.keys.toList()
+        roles.keys.all { receiverChannels[it] == ChannelMode.STEREO } &&
+            !prefsManager.isSameSpeaker(first, second) &&
+            roles.keys !in pairTipHidden
+    }
+    val showPairTip = pairRoles != null && !isAddingDevice && pairConfirmation == null
+    val showPairConfirmation = pairConfirmation != null && !isAddingDevice
+
     fun setChannel(address: String, mode: ChannelMode) {
         prefsManager.saveReceiverChannel(address, mode)
         channelRevision++
@@ -1000,6 +1016,7 @@ fun MainScreen(
                         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                     )
                 },
+                isStreaming = isConnected,
                 onBack = { showSettings = false },
             )
         } else {
@@ -1124,26 +1141,21 @@ fun MainScreen(
                             }
                             }
                     }
-                    val pairNames = knownDevices
-                        .filter { preferredReceiverAddress(it) in selectedReceiverAddresses }
-                        .associate { preferredReceiverAddress(it) to it.name }
-                    val pairRoles = stereoPairRoles(pairNames)?.takeIf { roles ->
-                        val (first, second) = roles.keys.toList()
-                        roles.keys.all { receiverChannels[it] == ChannelMode.STEREO } &&
-                            !prefsManager.isSameSpeaker(first, second) &&
-                            !prefsManager.isStereoPairTipDismissed(roles.keys)
+                    val activeChannels = receiverVolumes.keys.associateWith { address ->
+                        receiverChannels[address] ?: prefsManager.getReceiverChannel(address)
                     }
-                    if (pairRoles != null && !isAddingDevice) {
+                    val channelNotice = if (isConnected) missingChannelNotice(activeChannels.values) else null
+                    if (channelNotice != null) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        StereoPairTip(
-                            leftName = pairNames.getValue(pairRoles.entries.first { it.value == ChannelMode.LEFT }.key),
-                            rightName = pairNames.getValue(pairRoles.entries.first { it.value == ChannelMode.RIGHT }.key),
-                            onUsePair = {
-                                pairRoles.forEach { (address, mode) -> setChannel(address, mode) }
-                            },
-                            onDismiss = {
-                                prefsManager.dismissStereoPairTip(pairRoles.keys)
-                                channelRevision++
+                        MissingChannelWarning(
+                            notice = channelNotice,
+                            onFix = {
+                                channelSheetAddress = speakerToFixChannel(
+                                    activeChannels,
+                                    activeChannels.keys.associateWith { address ->
+                                        prefsManager.getAirPlayCapabilities(address)?.name.orEmpty()
+                                    },
+                                )
                             },
                         )
                     }
@@ -1679,6 +1691,37 @@ fun MainScreen(
                         Text("Stop streaming")
                     }
                 }
+
+                if (showPairTip) {
+                    val roles = requireNotNull(pairRoles)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StereoPairTip(
+                        onUsePair = {
+                            roles.forEach { (address, mode) -> setChannel(address, mode) }
+                            pairConfirmation = roles
+                        },
+                        onNotNow = { pairTipHidden = pairTipHidden + setOf(roles.keys) },
+                    )
+                }
+                pairConfirmation?.takeIf { showPairConfirmation }?.let { applied ->
+                    val names = knownDevices.associate { preferredReceiverAddress(it) to it.name }
+                    fun nameFor(mode: ChannelMode) =
+                        applied.entries.firstOrNull { it.value == mode }?.key?.let(names::get).orEmpty()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StereoPairConfirmation(
+                        leftName = nameFor(ChannelMode.LEFT),
+                        rightName = nameFor(ChannelMode.RIGHT),
+                        streaming = isConnected,
+                        onUndo = {
+                            applied.keys.forEach { address -> setChannel(address, ChannelMode.STEREO) }
+                            pairConfirmation = null
+                            // Undo shouldn't immediately re-offer the same pair.
+                            pairTipHidden = pairTipHidden + setOf(applied.keys)
+                        },
+                        onPlayTest = { playChannelTestTone() },
+                        onDone = { pairConfirmation = null },
+                    )
+                }
             }
 
             if (knownDevices.isEmpty() && !showManualEntry && !isScanning) {
@@ -1696,22 +1739,24 @@ fun MainScreen(
 
             if (
                 BuildConfig.NOW_PLAYING_ENABLED && isConnected && nowPlayingInformationEnabled &&
-                !nowPlayingAccessEnabled && !nowPlayingTipDismissed
+                !nowPlayingAccessEnabled && !nowPlayingTipDismissed &&
+                !showPairTip && !showPairConfirmation
             ) {
                 InlineTip(
                     title = "Show song info on your speakers?",
-                    body = "Let Lampan read the playing song's title and artwork so TVs " +
-                        "and speakers can show them. Android asks you to allow notification access.",
-                    confirmLabel = "Allow",
-                    onConfirm = {
-                        notificationAccessLauncher.launch(
-                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-                        )
-                    },
-                    onDismiss = {
-                        prefsManager.dismissNowPlayingTip()
-                        nowPlayingTipDismissed = true
-                    },
+                    body = "TVs and speakers can show the title and artwork. " +
+                        "This needs notification access.",
+                    actions = listOf(
+                        TipAction("No thanks") {
+                            prefsManager.dismissNowPlayingTip()
+                            nowPlayingTipDismissed = true
+                        },
+                        TipAction("Allow") {
+                            notificationAccessLauncher.launch(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                            )
+                        },
+                    ),
                 )
             }
 
@@ -1723,14 +1768,6 @@ fun MainScreen(
                     acknowledgement = volumeAcknowledgement,
                     names = receiverVolumes.keys.associateWith { address ->
                         prefsManager.getAirPlayCapabilities(address)?.name ?: address
-                    },
-                    missingChannelNotice = missingChannelNotice(
-                        receiverVolumes.keys.map { receiverChannels[it] ?: prefsManager.getReceiverChannel(it) },
-                    ),
-                    onFixChannel = {
-                        channelSheetAddress = receiverVolumes.keys.firstOrNull { address ->
-                            (receiverChannels[address] ?: prefsManager.getReceiverChannel(address)) != ChannelMode.STEREO
-                        }
                     },
                     onChange = { address, percent ->
                         val requestId = ++volumeRequestId
@@ -1868,6 +1905,7 @@ private fun SettingsScreen(
     nowPlayingAccessEnabled: Boolean,
     onNowPlayingInformationChanged: (Boolean) -> Unit,
     onManageNowPlayingAccess: () -> Unit,
+    isStreaming: Boolean,
     onBack: () -> Unit,
 ) {
     Column(
@@ -1903,7 +1941,7 @@ private fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Send now-playing information",
                     description = "Share titles, artists, progress, and available cover art " +
-                        "with AirPlay 2 receivers.",
+                        "with AirPlay receivers.",
                     checked = nowPlayingInformationEnabled,
                     onCheckedChange = onNowPlayingInformationChanged,
                 )
@@ -1984,8 +2022,8 @@ private fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "While streaming, play a low tone on the left channel, then a higher tone " +
-                    "on the right, to check each speaker's audio channel.",
+                "Play a low tone on the left channel, then a higher tone on the right, " +
+                    "to check each speaker's audio channel.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1993,8 +2031,9 @@ private fun SettingsScreen(
             OutlinedButton(
                 onClick = { playChannelTestTone() },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = isStreaming,
             ) {
-                Text("Play left/right test")
+                Text(if (isStreaming) "Play left/right test" else "Start streaming to test channels")
             }
         }
 

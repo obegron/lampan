@@ -64,18 +64,6 @@ class PreferencesManager(context: Context) {
         }.apply()
     }
 
-    private fun stereoPairTipPreference(addresses: Collection<String>): String =
-        "STEREO_PAIR_TIP_DISMISSED_${
-            preferenceDigest(addresses.map(::receiverIdentity).distinct().sorted().joinToString("\n"))
-        }"
-
-    fun isStereoPairTipDismissed(addresses: Collection<String>): Boolean =
-        prefs.getBoolean(stereoPairTipPreference(addresses), false)
-
-    fun dismissStereoPairTip(addresses: Collection<String>) {
-        prefs.edit().putBoolean(stereoPairTipPreference(addresses), true).apply()
-    }
-
     /** Whether two receiver addresses refer to the same physical speaker. */
     fun isSameSpeaker(first: String, second: String): Boolean =
         receiverIdentity(first) == receiverIdentity(second)

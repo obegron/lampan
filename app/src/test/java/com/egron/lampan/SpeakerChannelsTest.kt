@@ -24,7 +24,7 @@ class SpeakerChannelsTest {
         assertEquals(setOf(StereoSide.RIGHT), missingSides(listOf(ChannelMode.LEFT)))
         assertEquals(setOf(StereoSide.RIGHT), missingSides(listOf(ChannelMode.LEFT, ChannelMode.LEFT)))
         assertEquals(setOf(StereoSide.LEFT), missingSides(listOf(ChannelMode.RIGHT)))
-        assertEquals("Right channel isn't playing on any speaker.", missingChannelNotice(listOf(ChannelMode.LEFT)))
+        assertEquals("No speaker is playing the right channel.", missingChannelNotice(listOf(ChannelMode.LEFT)))
         assertNull(missingChannelNotice(listOf(ChannelMode.LEFT, ChannelMode.RIGHT)))
     }
 
@@ -64,5 +64,20 @@ class SpeakerChannelsTest {
             deviceStatusText("Available", true, ChannelMode.LEFT),
         )
         assertEquals("AirPlay 2 · Mono", deviceStatusText("AirPlay 2", false, ChannelMode.MONO))
+    }
+
+    @Test
+    fun fixOpensTheSpeakerNamedForTheMissingSide() {
+        val channels = mapOf("a" to ChannelMode.LEFT, "b" to ChannelMode.LEFT)
+        val names = mapOf("a" to "Rear Left", "b" to "Rear Right")
+        assertEquals("b", speakerToFixChannel(channels, names))
+    }
+
+    @Test
+    fun fixFallsBackToFirstNonStereoSpeaker() {
+        val channels = mapOf("a" to ChannelMode.LEFT, "b" to ChannelMode.LEFT)
+        val names = mapOf("a" to "Kitchen", "b" to "Den")
+        assertEquals("a", speakerToFixChannel(channels, names))
+        assertNull(speakerToFixChannel(mapOf("a" to ChannelMode.STEREO), names))
     }
 }

@@ -47,8 +47,6 @@ internal fun SpeakerVolumeCard(
     acknowledgement: Long,
     names: Map<String, String>,
     onChange: (String?, Int) -> Long,
-    missingChannelNotice: String? = null,
-    onFixChannel: () -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Surface(
@@ -58,7 +56,6 @@ internal fun SpeakerVolumeCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Volume", style = MaterialTheme.typography.titleMedium)
-            missingChannelNotice?.let { MissingChannelNotice(it, onFixChannel) }
             if (levels.size == 1) {
                 val address = levels.keys.first()
                 VolumeControl(names[address] ?: address, levels.getValue(address), revision, acknowledgement) {
