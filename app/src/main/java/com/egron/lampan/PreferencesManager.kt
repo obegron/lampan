@@ -94,6 +94,12 @@ class PreferencesManager(context: Context) {
     fun isNowPlayingInformationEnabled(): Boolean =
         prefs.getBoolean(NOW_PLAYING_INFORMATION_ENABLED, true)
 
+    fun isNowPlayingTipDismissed(): Boolean = prefs.getBoolean(NOW_PLAYING_TIP_DISMISSED, false)
+
+    fun dismissNowPlayingTip() {
+        prefs.edit().putBoolean(NOW_PLAYING_TIP_DISMISSED, true).apply()
+    }
+
     fun saveDarkThemeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(DARK_THEME_ENABLED, enabled).apply()
     }
@@ -310,6 +316,7 @@ class PreferencesManager(context: Context) {
         const val LAST_VOLUME = "LAST_VOLUME"
         const val SHOW_DEBUG_INFORMATION = "SHOW_DEBUG_INFORMATION"
         const val NOW_PLAYING_INFORMATION_ENABLED = "NOW_PLAYING_INFORMATION_ENABLED"
+        const val NOW_PLAYING_TIP_DISMISSED = "NOW_PLAYING_TIP_DISMISSED"
         const val DARK_THEME_ENABLED = "DARK_THEME_ENABLED"
         const val DEFAULT_VOLUME = 0.5f
         const val NO_PORT = -1

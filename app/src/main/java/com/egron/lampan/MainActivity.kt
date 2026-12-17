@@ -343,6 +343,7 @@ fun MainScreen(
     var nowPlayingInformationEnabled by remember {
         mutableStateOf(prefsManager.isNowPlayingInformationEnabled())
     }
+    var nowPlayingTipDismissed by remember { mutableStateOf(prefsManager.isNowPlayingTipDismissed()) }
     var nowPlayingAccessEnabled by remember {
         mutableStateOf(isNowPlayingAccessEnabled(context))
     }
@@ -1683,6 +1684,27 @@ fun MainScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+
+            if (
+                BuildConfig.NOW_PLAYING_ENABLED && isConnected && nowPlayingInformationEnabled &&
+                !nowPlayingAccessEnabled && !nowPlayingTipDismissed
+            ) {
+                InlineTip(
+                    title = "Show song info on your speakers?",
+                    body = "Let Lampan read the playing song's title and artwork so TVs " +
+                        "and speakers can show them. Android asks you to allow notification access.",
+                    confirmLabel = "Allow",
+                    onConfirm = {
+                        notificationAccessLauncher.launch(
+                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                        )
+                    },
+                    onDismiss = {
+                        prefsManager.dismissNowPlayingTip()
+                        nowPlayingTipDismissed = true
+                    },
+                )
             }
 
             if (isConnected && receiverVolumes.isNotEmpty()) {

@@ -130,6 +130,22 @@ internal fun StereoPairTip(
     rightName: String,
     onUsePair: () -> Unit,
     onDismiss: () -> Unit,
+) = InlineTip(
+    title = "Play as a stereo pair?",
+    body = "$leftName plays the left channel and $rightName plays the right channel.",
+    confirmLabel = "Use as pair",
+    onConfirm = onUsePair,
+    onDismiss = onDismiss,
+)
+
+/** A quiet, dismissible suggestion card with one action. */
+@Composable
+internal fun InlineTip(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -138,9 +154,9 @@ internal fun StereoPairTip(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("Play as a stereo pair?", style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
-                "$leftName plays the left channel and $rightName plays the right channel.",
+                body,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -149,7 +165,7 @@ internal fun StereoPairTip(
                 horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(onClick = onDismiss) { Text("Not now") }
-                TextButton(onClick = onUsePair) { Text("Use as pair") }
+                TextButton(onClick = onConfirm) { Text(confirmLabel) }
             }
         }
     }
