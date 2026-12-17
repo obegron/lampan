@@ -29,7 +29,7 @@ if (releaseSigningValues.any { !it.isNullOrBlank() } &&
 
 android {
     namespace = "com.egron.lampan"
-    compileSdk = 37
+    compileSdk = 36
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
