@@ -2,6 +2,7 @@ package com.egron.lampan
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.egron.lampan.audio.ChannelMode
 import com.egron.lampan.raop.AirPlayDevice
 import com.egron.lampan.raop.AirPlayProtocol
 import java.security.MessageDigest
@@ -34,11 +35,15 @@ class PreferencesManager(context: Context) {
     fun getVolume(): Float =
         prefs.getFloat(LAST_VOLUME, DEFAULT_VOLUME).coerceIn(0f, 1f)
 
-    private fun receiverVolumePreference(address: String): String {
-        val identity = getAirPlayCapabilities(address)?.let(::receiverVolumeKey)
+    private fun receiverIdentity(address: String): String =
+        getAirPlayCapabilities(address)?.let(::receiverVolumeKey)
             ?: address.substringBefore(':')
-        return "RECEIVER_VOLUME_${preferenceDigest(identity)}"
-    }
+
+    private fun receiverVolumePreference(address: String): String =
+        "RECEIVER_VOLUME_${preferenceDigest(receiverIdentity(address))}"
+
+    private fun receiverChannelPreference(address: String): String =
+        "RECEIVER_CHANNEL_${preferenceDigest(receiverIdentity(address))}"
 
     fun getReceiverVolume(address: String, fallback: Float): Float =
         prefs.getFloat(receiverVolumePreference(address), fallback).coerceIn(0f, 1f)
@@ -46,6 +51,22 @@ class PreferencesManager(context: Context) {
     fun saveReceiverVolume(address: String, volume: Float) {
         prefs.edit().putFloat(receiverVolumePreference(address), volume.coerceIn(0f, 1f)).apply()
     }
+
+    fun getReceiverChannel(address: String): ChannelMode =
+        prefs.getString(receiverChannelPreference(address), null)
+            ?.let { stored -> ChannelMode.entries.firstOrNull { it.name == stored } }
+            ?: ChannelMode.STEREO
+
+    fun saveReceiverChannel(address: String, mode: ChannelMode) {
+        val key = receiverChannelPreference(address)
+        prefs.edit().apply {
+            if (mode == ChannelMode.STEREO) remove(key) else putString(key, mode.name)
+        }.apply()
+    }
+
+    /** Whether two receiver addresses refer to the same physical speaker. */
+    fun isSameSpeaker(first: String, second: String): Boolean =
+        receiverIdentity(first) == receiverIdentity(second)
 
     fun saveDebugInformationEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(SHOW_DEBUG_INFORMATION, enabled).apply()
@@ -60,6 +81,12 @@ class PreferencesManager(context: Context) {
 
     fun isNowPlayingInformationEnabled(): Boolean =
         prefs.getBoolean(NOW_PLAYING_INFORMATION_ENABLED, true)
+
+    fun isNowPlayingTipDismissed(): Boolean = prefs.getBoolean(NOW_PLAYING_TIP_DISMISSED, false)
+
+    fun dismissNowPlayingTip() {
+        prefs.edit().putBoolean(NOW_PLAYING_TIP_DISMISSED, true).apply()
+    }
 
     fun saveDarkThemeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(DARK_THEME_ENABLED, enabled).apply()
@@ -277,6 +304,7 @@ class PreferencesManager(context: Context) {
         const val LAST_VOLUME = "LAST_VOLUME"
         const val SHOW_DEBUG_INFORMATION = "SHOW_DEBUG_INFORMATION"
         const val NOW_PLAYING_INFORMATION_ENABLED = "NOW_PLAYING_INFORMATION_ENABLED"
+        const val NOW_PLAYING_TIP_DISMISSED = "NOW_PLAYING_TIP_DISMISSED"
         const val DARK_THEME_ENABLED = "DARK_THEME_ENABLED"
         const val DEFAULT_VOLUME = 0.5f
         const val NO_PORT = -1

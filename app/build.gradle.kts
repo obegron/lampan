@@ -29,15 +29,15 @@ if (releaseSigningValues.any { !it.isNullOrBlank() } &&
 
 android {
     namespace = "com.egron.lampan"
-    compileSdk = 37
+    compileSdk = 36
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.egron.lampan"
         minSdk = 29
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.6.4"
+        versionCode = 32
+        versionName = "0.7.0"
         buildConfigField(
             "String",
             "SOURCE_REVISION_TIME_UTC",

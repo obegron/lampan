@@ -97,6 +97,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.res.painterResource
+import com.egron.lampan.audio.ChannelMode
+import com.egron.lampan.audio.playChannelTestTone
 import com.egron.lampan.raop.AirPlayDevice
 import com.egron.lampan.raop.AirPlay2Client
 import com.egron.lampan.raop.AirPlayDiscovery
@@ -317,6 +319,14 @@ fun MainScreen(
     var hasSavedAirPlay2Password by remember { mutableStateOf(false) }
     var confirmForgetAirPlay2Pairing by remember { mutableStateOf(false) }
     var receiverPendingRemoval by remember { mutableStateOf<AirPlayDevice?>(null) }
+    var channelRevision by remember { mutableStateOf(0) }
+    val receiverChannels = remember(knownDevices, channelRevision) {
+        knownDevices.associate { device ->
+            val address = preferredReceiverAddress(device)
+            address to prefsManager.getReceiverChannel(address)
+        }
+    }
+    var channelSheetAddress by remember { mutableStateOf<String?>(null) }
     var volume by remember { mutableStateOf(prefsManager.getVolume()) }
     var mutePhoneMediaEnabled by remember { mutableStateOf(prefsManager.isPhoneMediaMuteEnabled()) }
     var phoneMediaMuted by remember { mutableStateOf(false) }
@@ -333,6 +343,7 @@ fun MainScreen(
     var nowPlayingInformationEnabled by remember {
         mutableStateOf(prefsManager.isNowPlayingInformationEnabled())
     }
+    var nowPlayingTipDismissed by remember { mutableStateOf(prefsManager.isNowPlayingTipDismissed()) }
     var nowPlayingAccessEnabled by remember {
         mutableStateOf(isNowPlayingAccessEnabled(context))
     }
@@ -352,6 +363,76 @@ fun MainScreen(
     var hasSearched by remember { mutableStateOf(false) }
     var discoveredDevices by remember { mutableStateOf(emptyList<AirPlayDevice>()) }
     val discovery = remember { AirPlayDiscovery(context) }
+
+    // Stereo pair suggestion. "Not now" hides it until the app restarts;
+    // after "Use as pair" a confirmation with undo replaces it.
+    var pairTipHidden by remember { mutableStateOf(emptySet<Set<String>>()) }
+    var pairConfirmation by remember { mutableStateOf<Map<String, ChannelMode>?>(null) }
+    val pairNames = knownDevices
+        .filter { preferredReceiverAddress(it) in selectedReceiverAddresses }
+        .associate { preferredReceiverAddress(it) to it.name }
+    val pairRoles = stereoPairRoles(pairNames)?.takeIf { roles ->
+        val (first, second) = roles.keys.toList()
+        roles.keys.all { receiverChannels[it] == ChannelMode.STEREO } &&
+            !prefsManager.isSameSpeaker(first, second) &&
+            roles.keys !in pairTipHidden
+    }
+    val showPairTip = pairRoles != null && !isAddingDevice && pairConfirmation == null
+    val showPairConfirmation = pairConfirmation != null && !isAddingDevice
+
+    var discoveredSelection by remember { mutableStateOf(emptySet<String>()) }
+
+    /**
+     * Saves the chosen nearby speakers and selects them. While streaming, a
+     * single speaker joins the stream live; several are saved so they can be
+     * ticked in the list, since live joins happen one at a time.
+     */
+    fun addDiscoveredSpeakers(devices: List<AirPlayDevice>) {
+        if (devices.isEmpty()) return
+        val added = devices.map { device ->
+            val rememberedPreference = knownDevices
+                .firstOrNull { it.ip == device.ip }
+                ?.protocolPreference
+            device.copy(protocolPreference = rememberedPreference).also {
+                prefsManager.saveAirPlayCapabilities(it, currentSsid)
+            }
+        }
+        knownDevices = prefsManager.getKnownAirPlayDevices(currentSsid)
+        discoveredSelection = emptySet()
+        val first = added.first()
+        selectedDevice = first
+        receiverProtocol = first.preferredProtocol
+        isAddingDevice = false
+        addDeviceReturnState = null
+        isScanning = false
+        updateIpAddress(preferredReceiverAddress(first))
+        if (!isConnected) {
+            selectedReceiverAddresses = added.map(::preferredReceiverAddress).toSet()
+        } else if (added.size == 1) {
+            val address = preferredReceiverAddress(first)
+            val missingAccess = first.preferredProtocol == AirPlayProtocol.AIRPLAY_2 &&
+                first.airPlay2RequiresPassword != false &&
+                !airPlay2CredentialStore.contains(address) &&
+                !airPlay2CredentialStore.containsPassword(address)
+            when {
+                address in selectedReceiverAddresses -> Unit
+                missingAccess -> errorMessage =
+                    "Connect to ${first.name} alone once to save its " +
+                        "AirPlay 2 password before adding it live"
+                pendingReceiverAddresses.isEmpty() -> {
+                    pendingReceiverAddresses = setOf(address)
+                    addReceiverToStream(context, address)
+                }
+            }
+        }
+    }
+
+    fun setChannel(address: String, mode: ChannelMode) {
+        prefsManager.saveReceiverChannel(address, mode)
+        channelRevision++
+        // The service ignores speakers that aren't part of the current stream.
+        if (isConnected) setReceiverChannel(context, address, mode)
+    }
 
     val rememberCurrentCapabilities: () -> Unit = {
         val (host, port) = parseIpAndPort(ipAddress)
@@ -661,6 +742,18 @@ fun MainScreen(
         )
     }
 
+    channelSheetAddress?.let { address ->
+        SpeakerChannelSheet(
+            speakerName = knownDevices.firstOrNull { preferredReceiverAddress(it) == address }?.name
+                ?: prefsManager.getAirPlayCapabilities(address)?.name
+                ?: address,
+            mode = receiverChannels[address] ?: prefsManager.getReceiverChannel(address),
+            streaming = isConnected,
+            onSelect = { mode -> setChannel(address, mode) },
+            onDismiss = { channelSheetAddress = null },
+        )
+    }
+
     receiverPendingRemoval?.let { removing ->
         val removingAddress = preferredReceiverAddress(removing)
         val removingActiveReceiver = removingAddress in selectedReceiverAddresses
@@ -757,6 +850,7 @@ fun MainScreen(
     LaunchedEffect(isScanning) {
         if (isScanning) {
             hasSearched = true
+            discoveredSelection = emptySet()
             discovery.discoverDevices().collect {
                 discoveredDevices = it
                 receiverReachabilityByAddress = receiverReachabilityByAddress +
@@ -970,6 +1064,7 @@ fun MainScreen(
                         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                     )
                 },
+                isStreaming = isConnected,
                 onBack = { showSettings = false },
             )
         } else {
@@ -995,94 +1090,122 @@ fun MainScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp),
+                    // Show every known speaker. A fixed-height inner list hid
+                    // speakers past the third with no sign that it scrolled.
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(knownDevices) { device ->
-                            val deviceAddress = preferredReceiverAddress(device)
-                            DeviceRow(
-                                device = device,
-                                selected = deviceAddress in selectedReceiverAddresses &&
-                                    (!isAddingDevice || isConnected),
-                                status = if (deviceAddress in pendingReceiverAddresses) {
-                                    ReceiverReachability.CHECKING
-                                } else {
-                                    receiverReachabilityByAddress[deviceAddress]
-                                },
-                                onConfigure = {
-                                    showReceiverOptions = true
-                                    selectedDevice = device
-                                    receiverProtocol = device.preferredProtocol
-                                    isAddingDevice = false
-                                    addDeviceReturnState = null
-                                    isScanning = false
-                                    updateIpAddress(deviceAddress)
-                                },
-                                onRemove = { receiverPendingRemoval = device },
-                            ) {
-                                val protocol = device.preferredProtocol
-                                val port = requireNotNull(device.portFor(protocol))
-                                val alreadySelected = deviceAddress in selectedReceiverAddresses
-                                if (alreadySelected && selectedReceiverAddresses.size > 1) {
-                                    if (isConnected) {
-                                        if (pendingReceiverAddresses.isEmpty()) {
-                                            pendingReceiverAddresses = setOf(deviceAddress)
-                                            removeReceiverFromStream(context, deviceAddress)
-                                        }
+                        knownDevices.forEach { device ->
+                            androidx.compose.runtime.key(preferredReceiverAddress(device)) {
+                                val deviceAddress = preferredReceiverAddress(device)
+                                DeviceRow(
+                                    device = device,
+                                    selected = deviceAddress in selectedReceiverAddresses &&
+                                        (!isAddingDevice || isConnected),
+                                    status = if (deviceAddress in pendingReceiverAddresses) {
+                                        ReceiverReachability.CHECKING
                                     } else {
-                                        val remaining = selectedReceiverAddresses - deviceAddress
-                                        selectedReceiverAddresses = remaining
-                                        val next = knownDevices.firstOrNull {
-                                            preferredReceiverAddress(it) in remaining
-                                        }
-                                        if (next != null) {
-                                            selectedDevice = next
-                                            receiverProtocol = next.preferredProtocol
-                                            updateIpAddress(preferredReceiverAddress(next))
-                                        }
-                                    }
-                                } else if (!alreadySelected) {
-                                    selectedDevice = device
-                                    receiverProtocol = protocol
-                                    isAddingDevice = false
-                                    addDeviceReturnState = null
-                                    isScanning = false
-                                    updateIpAddress("${device.ip}:$port")
-                                    if (isConnected) {
-                                        val passwordDraft = airPlay2PasswordDrafts[deviceAddress]
-                                        val missingAccess = protocol == AirPlayProtocol.AIRPLAY_2 &&
-                                            device.airPlay2RequiresPassword != false &&
-                                            !airPlay2CredentialStore.contains(deviceAddress) &&
-                                            !airPlay2CredentialStore.containsPassword(deviceAddress) &&
-                                            passwordDraft.isNullOrEmpty()
-                                        when {
-                                            missingAccess -> errorMessage =
-                                                "Connect to ${device.name} alone once to save its " +
-                                                    "AirPlay 2 password before adding it live"
-                                            pendingReceiverAddresses.isEmpty() -> {
+                                        receiverReachabilityByAddress[deviceAddress]
+                                    },
+                                    channel = receiverChannels[deviceAddress] ?: ChannelMode.STEREO,
+                                    onChannel = { channelSheetAddress = deviceAddress },
+                                    // Only offer connection options when there's a protocol
+                                    // to choose; the picker is hidden for single-protocol
+                                    // speakers and during group playback.
+                                    onConfigure = if (
+                                        device.airPlay1Port == null || device.airPlay2Port == null ||
+                                        selectedReceiverAddresses.size > 1
+                                    ) null else ({
+                                        showReceiverOptions = true
+                                        selectedDevice = device
+                                        receiverProtocol = device.preferredProtocol
+                                        isAddingDevice = false
+                                        addDeviceReturnState = null
+                                        isScanning = false
+                                        updateIpAddress(deviceAddress)
+                                    }),
+                                    onRemove = { receiverPendingRemoval = device },
+                                ) {
+                                    val protocol = device.preferredProtocol
+                                    val port = requireNotNull(device.portFor(protocol))
+                                    val alreadySelected = deviceAddress in selectedReceiverAddresses
+                                    if (alreadySelected && selectedReceiverAddresses.size > 1) {
+                                        if (isConnected) {
+                                            if (pendingReceiverAddresses.isEmpty()) {
                                                 pendingReceiverAddresses = setOf(deviceAddress)
-                                                addReceiverToStream(
-                                                    context,
-                                                    deviceAddress,
-                                                    passwordDraft,
-                                                )
+                                                removeReceiverFromStream(context, deviceAddress)
+                                            }
+                                        } else {
+                                            val remaining = selectedReceiverAddresses - deviceAddress
+                                            selectedReceiverAddresses = remaining
+                                            val next = knownDevices.firstOrNull {
+                                                preferredReceiverAddress(it) in remaining
+                                            }
+                                            if (next != null) {
+                                                selectedDevice = next
+                                                receiverProtocol = next.preferredProtocol
+                                                updateIpAddress(preferredReceiverAddress(next))
                                             }
                                         }
-                                    } else {
-                                        selectedReceiverAddresses =
-                                            selectedReceiverAddresses + deviceAddress
+                                    } else if (!alreadySelected) {
+                                        selectedDevice = device
+                                        receiverProtocol = protocol
+                                        isAddingDevice = false
+                                        addDeviceReturnState = null
+                                        isScanning = false
+                                        updateIpAddress("${device.ip}:$port")
+                                        if (isConnected) {
+                                            val passwordDraft = airPlay2PasswordDrafts[deviceAddress]
+                                            val missingAccess = protocol == AirPlayProtocol.AIRPLAY_2 &&
+                                                device.airPlay2RequiresPassword != false &&
+                                                !airPlay2CredentialStore.contains(deviceAddress) &&
+                                                !airPlay2CredentialStore.containsPassword(deviceAddress) &&
+                                                passwordDraft.isNullOrEmpty()
+                                            when {
+                                                missingAccess -> errorMessage =
+                                                    "Connect to ${device.name} alone once to save its " +
+                                                        "AirPlay 2 password before adding it live"
+                                                pendingReceiverAddresses.isEmpty() -> {
+                                                    pendingReceiverAddresses = setOf(deviceAddress)
+                                                    addReceiverToStream(
+                                                        context,
+                                                        deviceAddress,
+                                                        passwordDraft,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            selectedReceiverAddresses =
+                                                selectedReceiverAddresses + deviceAddress
+                                        }
+                                    } else if (!isConnected) {
+                                        selectedReceiverAddresses = emptySet()
+                                        selectedDevice = null
+                                        showReceiverOptions = false
+                                        updateIpAddress("")
                                     }
-                                } else if (!isConnected) {
-                                    selectedReceiverAddresses = emptySet()
-                                    selectedDevice = null
-                                    showReceiverOptions = false
-                                    updateIpAddress("")
                                 }
                             }
-                        }
+                            }
+                    }
+                    val activeChannels = receiverVolumes.keys.associateWith { address ->
+                        receiverChannels[address] ?: prefsManager.getReceiverChannel(address)
+                    }
+                    val channelNotice = if (isConnected) missingChannelNotice(activeChannels.values) else null
+                    if (channelNotice != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        MissingChannelWarning(
+                            notice = channelNotice,
+                            onFix = {
+                                channelSheetAddress = speakerToFixChannel(
+                                    activeChannels,
+                                    activeChannels.keys.associateWith { address ->
+                                        prefsManager.getAirPlayCapabilities(address)?.name.orEmpty()
+                                    },
+                                )
+                            },
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -1147,65 +1270,68 @@ fun MainScreen(
                         (isAddingDevice || knownDevices.isEmpty()) &&
                         discoveredDevices.isNotEmpty()
                     ) {
+                        // Speakers already in the list aren't offered again.
+                        val newDevices = discoveredDevices.filter { found ->
+                            knownDevices.none { it.ip == found.ip }
+                        }
+                        val hiddenCount = discoveredDevices.size - newDevices.size
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Nearby speakers",
                             style = MaterialTheme.typography.titleMedium
                         )
+                        if (newDevices.isEmpty()) {
+                            Text(
+                                "All nearby speakers are already in your list.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                "Select the speakers to add." + when (hiddenCount) {
+                                    0 -> ""
+                                    1 -> " 1 speaker already in your list isn't shown."
+                                    else -> " $hiddenCount speakers already in your list aren't shown."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 180.dp),
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(discoveredDevices) { device ->
+                            newDevices.forEach { device ->
+                                val address = preferredReceiverAddress(device)
                                 DeviceRow(
                                     device = device,
-                                    status = if (
-                                        preferredReceiverAddress(device) in pendingReceiverAddresses
-                                    ) {
-                                        ReceiverReachability.CHECKING
-                                    } else {
-                                        ReceiverReachability.REACHABLE
-                                    },
+                                    selected = address in discoveredSelection,
+                                    status = ReceiverReachability.REACHABLE,
                                 ) {
-                                    val rememberedPreference = knownDevices
-                                        .firstOrNull { it.ip == device.ip }
-                                        ?.protocolPreference
-                                    val selected = device.copy(
-                                        protocolPreference = rememberedPreference,
-                                    )
-                                    val protocol = selected.preferredProtocol
-                                    val port = requireNotNull(selected.portFor(protocol))
-                                    selectedDevice = selected
-                                    receiverProtocol = protocol
-                                    prefsManager.saveAirPlayCapabilities(selected, currentSsid)
-                                    knownDevices = prefsManager.getKnownAirPlayDevices(currentSsid)
-                                    isAddingDevice = false
-                                    addDeviceReturnState = null
-                                    updateIpAddress("${selected.ip}:$port")
-                                    isScanning = false
-                                    val address = preferredReceiverAddress(selected)
-                                    if (isConnected) {
-                                        val missingAccess = protocol == AirPlayProtocol.AIRPLAY_2 &&
-                                            selected.airPlay2RequiresPassword != false &&
-                                            !airPlay2CredentialStore.contains(address) &&
-                                            !airPlay2CredentialStore.containsPassword(address)
-                                        when {
-                                            address in selectedReceiverAddresses -> Unit
-                                            missingAccess -> errorMessage =
-                                                "Connect to ${selected.name} alone once to save its " +
-                                                    "AirPlay 2 password before adding it live"
-                                            pendingReceiverAddresses.isEmpty() -> {
-                                                pendingReceiverAddresses = setOf(address)
-                                                addReceiverToStream(context, address)
-                                            }
-                                        }
+                                    discoveredSelection = if (address in discoveredSelection) {
+                                        discoveredSelection - address
                                     } else {
-                                        selectedReceiverAddresses = setOf(address)
+                                        discoveredSelection + address
                                     }
                                 }
+                            }
+                        }
+                        val chosen = newDevices.filter { preferredReceiverAddress(it) in discoveredSelection }
+                        if (newDevices.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = { addDiscoveredSpeakers(chosen) },
+                                enabled = chosen.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            ) {
+                                Text(
+                                    when (chosen.size) {
+                                        0 -> "Select speakers to add"
+                                        1 -> "Add speaker"
+                                        else -> "Add ${chosen.size} speakers"
+                                    },
+                                )
                             }
                         }
                     }
@@ -1306,7 +1432,7 @@ fun MainScreen(
                 if (selectedDevice != null) {
                     Text(
                         text = if (selectedReceiverAddresses.size > 1) {
-                            "${selectedReceiverAddresses.size} speakers selected · group playback is experimental."
+                            "Play on ${selectedReceiverAddresses.size} speakers together"
                         } else {
                             "Play on ${selectedDevice?.name}"
                         },
@@ -1616,6 +1742,37 @@ fun MainScreen(
                         Text("Stop streaming")
                     }
                 }
+
+                if (showPairTip) {
+                    val roles = requireNotNull(pairRoles)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StereoPairTip(
+                        onUsePair = {
+                            roles.forEach { (address, mode) -> setChannel(address, mode) }
+                            pairConfirmation = roles
+                        },
+                        onNotNow = { pairTipHidden = pairTipHidden + setOf(roles.keys) },
+                    )
+                }
+                pairConfirmation?.takeIf { showPairConfirmation }?.let { applied ->
+                    val names = knownDevices.associate { preferredReceiverAddress(it) to it.name }
+                    fun nameFor(mode: ChannelMode) =
+                        applied.entries.firstOrNull { it.value == mode }?.key?.let(names::get).orEmpty()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StereoPairConfirmation(
+                        leftName = nameFor(ChannelMode.LEFT),
+                        rightName = nameFor(ChannelMode.RIGHT),
+                        streaming = isConnected,
+                        onUndo = {
+                            applied.keys.forEach { address -> setChannel(address, ChannelMode.STEREO) }
+                            pairConfirmation = null
+                            // Undo shouldn't immediately re-offer the same pair.
+                            pairTipHidden = pairTipHidden + setOf(applied.keys)
+                        },
+                        onPlayTest = { playChannelTestTone() },
+                        onDone = { pairConfirmation = null },
+                    )
+                }
             }
 
             if (knownDevices.isEmpty() && !showManualEntry && !isScanning) {
@@ -1629,6 +1786,29 @@ fun MainScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+
+            if (
+                BuildConfig.NOW_PLAYING_ENABLED && isConnected && nowPlayingInformationEnabled &&
+                !nowPlayingAccessEnabled && !nowPlayingTipDismissed &&
+                !showPairTip && !showPairConfirmation
+            ) {
+                InlineTip(
+                    title = "Show song info on your speakers?",
+                    body = "TVs and speakers can show the title and artwork. " +
+                        "This needs notification access.",
+                    actions = listOf(
+                        TipAction("No thanks") {
+                            prefsManager.dismissNowPlayingTip()
+                            nowPlayingTipDismissed = true
+                        },
+                        TipAction("Allow") {
+                            notificationAccessLauncher.launch(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                            )
+                        },
+                    ),
+                )
             }
 
             if (isConnected && receiverVolumes.isNotEmpty()) {
@@ -1776,6 +1956,7 @@ private fun SettingsScreen(
     nowPlayingAccessEnabled: Boolean,
     onNowPlayingInformationChanged: (Boolean) -> Unit,
     onManageNowPlayingAccess: () -> Unit,
+    isStreaming: Boolean,
     onBack: () -> Unit,
 ) {
     Column(
@@ -1811,7 +1992,7 @@ private fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Send now-playing information",
                     description = "Share titles, artists, progress, and available cover art " +
-                        "with AirPlay 2 receivers.",
+                        "with AirPlay receivers.",
                     checked = nowPlayingInformationEnabled,
                     onCheckedChange = onNowPlayingInformationChanged,
                 )
@@ -1889,6 +2070,21 @@ private fun SettingsScreen(
                 enabled = !phoneMediaMuted,
             ) {
                 Text(if (phoneMediaMuted) "Phone media is muted" else "Play local test sound")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Play a low tone on the left channel, then a higher tone on the right, " +
+                    "to check each speaker's audio channel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = { playChannelTestTone() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isStreaming,
+            ) {
+                Text(if (isStreaming) "Play left/right test" else "Start streaming to test channels")
             }
         }
 
@@ -2181,23 +2377,27 @@ private fun DeviceRow(
     device: AirPlayDevice,
     selected: Boolean = false,
     status: ReceiverReachability? = null,
+    channel: ChannelMode = ChannelMode.STEREO,
+    onChannel: (() -> Unit)? = null,
     onConfigure: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var showDeviceMenu by remember { mutableStateOf(false) }
+    val hasMenu = onChannel != null || onConfigure != null || onRemove != null
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
                     this.selected = selected
-                    stateDescription = if (selected) "Selected" else "Not selected"
+                    stateDescription = (if (selected) "Selected" else "Not selected") +
+                        if (channel != ChannelMode.STEREO) ", ${channel.spokenLabel}" else ""
                 }
                 .combinedClickable(
                     role = Role.Checkbox,
                     onClick = onClick,
-                    onLongClick = if (onConfigure != null || onRemove != null) {
+                    onLongClick = if (hasMenu) {
                         { showDeviceMenu = true }
                     } else {
                         null
@@ -2220,18 +2420,22 @@ private fun DeviceRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = device.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = when (status) {
-                            ReceiverReachability.CHECKING -> device.protocolLabel
-                            ReceiverReachability.UNREACHABLE -> "Unavailable"
-                            ReceiverReachability.DIFFERENT_RECEIVER -> "Address changed"
-                            ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> "Available"
-                            else -> device.protocolLabel
-                        } + if (selected) " · Selected" else "",
+                        text = deviceStatusText(
+                            baseStatus = when (status) {
+                                ReceiverReachability.CHECKING -> device.protocolLabel
+                                ReceiverReachability.UNREACHABLE -> "Unavailable"
+                                ReceiverReachability.DIFFERENT_RECEIVER -> "Address changed"
+                                ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> "Available"
+                                else -> device.protocolLabel
+                            },
+                            selected = selected,
+                            channel = channel,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (onConfigure != null || onRemove != null) {
+                if (hasMenu) {
                     IconButton(onClick = { showDeviceMenu = true }) {
                         Icon(painterResource(R.drawable.ic_more_vert),
                             contentDescription = "Options for ${device.name}")
@@ -2243,6 +2447,15 @@ private fun DeviceRow(
             expanded = showDeviceMenu,
             onDismissRequest = { showDeviceMenu = false },
         ) {
+            onChannel?.let { chooseChannel ->
+                DropdownMenuItem(
+                    text = { Text("Audio channel") },
+                    onClick = {
+                        showDeviceMenu = false
+                        chooseChannel()
+                    },
+                )
+            }
             onConfigure?.let { configure ->
                 DropdownMenuItem(
                     text = { Text("Connection options") },
@@ -2325,6 +2538,15 @@ private fun removeReceiverFromStream(context: Context, receiver: String) {
     val intent = Intent(context, AudioCaptureService::class.java).apply {
         action = "REMOVE_RECEIVER"
         putExtra("RECEIVER", receiver)
+    }
+    context.startService(intent)
+}
+
+private fun setReceiverChannel(context: Context, receiver: String, mode: ChannelMode) {
+    val intent = Intent(context, AudioCaptureService::class.java).apply {
+        action = AudioCaptureService.ACTION_SET_RECEIVER_CHANNEL
+        putExtra(AudioCaptureService.EXTRA_CHANNEL_RECEIVER, receiver)
+        putExtra(AudioCaptureService.EXTRA_CHANNEL_MODE, mode.name)
     }
     context.startService(intent)
 }

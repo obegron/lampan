@@ -2,6 +2,7 @@ package com.egron.lampan.raop
 
 import android.util.Log
 import com.egron.lampan.BuildConfig
+import com.egron.lampan.NowPlayingInfo
 import java.net.DatagramSocket
 import java.net.DatagramPacket
 import java.net.Inet4Address
@@ -33,7 +34,13 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
     private var sessionId: String? = null
     private var clientInstance: String? = null
     private var activeRemote: String? = null
-    private var serverSession: String? = null 
+    private var serverSession: String? = null
+    private val metadataLock = Any()
+    @Volatile private var metadataReady = false
+    @Volatile private var metadataSupported = true
+    private var lastMetadataKey: String? = null
+    private var lastArtworkHash: Int? = null
+    private var lastProgressKey: String? = null
     private var clientControlSocket: DatagramSocket? = null
     private var clientTimingSocket: DatagramSocket? = null
     private var clientAudioSocket: DatagramSocket? = null
@@ -266,6 +273,10 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         setVolume(initialVolume)
         sendProgress()
         log("Initial volume set to $initialVolume")
+        metadataReady = true
+        // Name the stream even when Android media info isn't available, so
+        // receivers show "Lampan" instead of an empty placeholder.
+        updateNowPlaying(null)
 
         // Give the receiver a short, timestamped preroll before live capture.
         // This is part of the known-good Sonos startup flow and ensures its
@@ -473,7 +484,94 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         log("Initial progress returned RTSP ${response.code}")
     }
 
+    /**
+     * Mirrors Android's now-playing information using the RAOP metadata
+     * requests: DMAP text, JPEG artwork and progress. Receivers that reject
+     * metadata are not asked again for the rest of the session.
+     */
+    fun updateNowPlaying(info: NowPlayingInfo?) {
+        if (!metadataReady || !metadataSupported) return
+        synchronized(metadataLock) {
+            try {
+                sendNowPlaying(info)
+            } catch (error: Exception) {
+                log("RaopSession: Now-playing update failed: ${error.message}")
+            }
+        }
+    }
+
+    private fun metadataHeaders(contentType: String): Map<String, String> = buildMap {
+        put("Content-Type", contentType)
+        put("Client-Instance", clientInstance!!)
+        put("DACP-ID", clientInstance!!)
+        put("User-Agent", "Lampan/${BuildConfig.VERSION_NAME}")
+        serverSession?.let { put("Session", it) }
+    }
+
+    private fun sendNowPlaying(info: NowPlayingInfo?) {
+        val uri = "rtsp://$host:$port/${sessionId ?: return}"
+        val rtpTime = rtpTimestamp
+        val title = info?.title?.takeIf(String::isNotBlank) ?: "Lampan"
+        val artist = info?.artist.orEmpty()
+        val album = info?.album.orEmpty()
+        val metadataKey = "$title\u0000$artist\u0000$album"
+        val trackChanged = metadataKey != lastMetadataKey
+        if (trackChanged) {
+            val response = client.sendRequest(
+                "SET_PARAMETER",
+                uri,
+                metadataHeaders("application/x-dmap-tagged") + ("RTP-Info" to "rtptime=$rtpTime"),
+                rawBody = buildAirPlayDmapMetadata(title = title, artist = artist, album = album),
+                logExchange = false,
+            )
+            if (response.code !in 200..299) {
+                metadataSupported = false
+                log("RaopSession: Receiver declined now-playing metadata (RTSP ${response.code})")
+                return
+            }
+            lastMetadataKey = metadataKey
+            log("RaopSession: Now-playing metadata accepted: $title" + if (artist.isNotEmpty()) " — $artist" else "")
+        }
+
+        val artwork = info?.artworkJpeg
+        val artworkHash = artwork?.contentHashCode()
+        if (artwork != null && (trackChanged || artworkHash != lastArtworkHash)) {
+            val response = client.sendRequest(
+                "SET_PARAMETER",
+                uri,
+                metadataHeaders("image/jpeg") + ("RTP-Info" to "rtptime=$rtpTime"),
+                rawBody = artwork,
+                logExchange = false,
+            )
+            if (response.code in 200..299) {
+                lastArtworkHash = artworkHash
+                log("RaopSession: Cover artwork accepted (${artwork.size} bytes)")
+            } else {
+                log("RaopSession: Cover artwork returned RTSP ${response.code}")
+            }
+        } else if (trackChanged && artwork == null) {
+            lastArtworkHash = null
+        }
+
+        val position = info?.positionMs
+        val duration = info?.durationMs
+        if (position != null && duration != null && duration > 0L) {
+            val progress = buildAirPlayProgress(rtpTime, position, duration)
+            if (progress != lastProgressKey) {
+                val response = client.sendRequest(
+                    "SET_PARAMETER",
+                    uri,
+                    metadataHeaders("text/parameters"),
+                    body = "progress: $progress\r\n",
+                    logExchange = false,
+                )
+                if (response.code in 200..299) lastProgressKey = progress
+            }
+        }
+    }
+
     fun stop() {
+        metadataReady = false
         try {
             val headers = mutableMapOf(
                 "Client-Instance" to clientInstance!!,

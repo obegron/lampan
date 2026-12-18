@@ -235,16 +235,15 @@ class AirPlayDiscovery(context: Context) {
     }
 
     private fun NsdServiceInfo.toDevice(kind: ServiceKind): AirPlayDevice? {
+        // Receivers are addressed as "ip:port" throughout, which only works for
+        // IPv4. Prefer an IPv4 address and skip IPv6-only records rather than
+        // storing an address that can't be connected to.
         val address = if (Build.VERSION.SDK_INT >= 34) {
-            // Prefer IPv4: senders connect with a host:port string, and a bare
-            // IPv6 address is ambiguous there (its own colons look like a port
-            // separator). Receivers that publish IPv6 first stay reachable.
             hostAddresses.firstOrNull { it is Inet4Address }
-                ?: hostAddresses.firstOrNull()
         } else {
             @Suppress("DEPRECATION")
             host
-        } ?: return null
+        }?.takeIf { it is Inet4Address } ?: return null
         val ip = address.hostAddress ?: return null
         val displayName = if (kind.protocol == AirPlayProtocol.AIRPLAY_1) {
             serviceName.substringAfter('@', serviceName)

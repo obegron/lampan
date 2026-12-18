@@ -88,4 +88,41 @@ class AirPlayReceiverProbeTest {
         assertEquals("C4:CD:1B:54:7C:3F", normalizeAirPlayReceiverId("c4-cd-1b-54-7c-3f"))
         assertEquals("RECEIVER-ONE", normalizeAirPlayReceiverId("receiver-one"))
     }
+
+    private fun respondOnce(server: ServerSocket, statusLine: String) = thread(isDaemon = true) {
+        server.accept().use { socket ->
+            val input = socket.getInputStream().bufferedReader()
+            while (!input.readLine().isNullOrEmpty()) Unit
+            socket.getOutputStream().write(
+                "$statusLine\r\nServer: AirTunes/105.1\r\nContent-Length: 0\r\n\r\n"
+                    .toByteArray(Charsets.US_ASCII),
+            )
+            socket.getOutputStream().flush()
+        }
+    }
+
+    @Test
+    fun legacyReceiverWithoutInfoIsReachableButUnidentified() {
+        ServerSocket(0).use { server ->
+            val serverThread = respondOnce(server, "RTSP/1.0 501 Not Implemented")
+
+            val info = AirPlayReceiverProbe("127.0.0.1", server.localPort).getInfo()
+
+            assertEquals(null, info.receiverId)
+            assertEquals(emptySet<String>(), info.receiverIds)
+            serverThread.join(2_000)
+        }
+    }
+
+    @Test(expected = AirPlay2ConnectionException::class)
+    fun serverErrorStillFailsTheProbe() {
+        ServerSocket(0).use { server ->
+            val serverThread = respondOnce(server, "RTSP/1.0 500 Internal Server Error")
+            try {
+                AirPlayReceiverProbe("127.0.0.1", server.localPort).getInfo()
+            } finally {
+                serverThread.join(2_000)
+            }
+        }
+    }
 }
