@@ -4,8 +4,12 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 
-class HomeKitPairingException(message: String, cause: Throwable? = null) :
-    Exception(message, cause)
+class HomeKitPairingException(
+    message: String,
+    cause: Throwable? = null,
+    /** The receiver's TLV8 error code, when it rejected a step (2 = authentication). */
+    val receiverError: Int? = null,
+) : Exception(message, cause)
 
 data class HomeKitPairingCredentials(
     val controllerIdentifier: String,
@@ -377,7 +381,7 @@ private fun decodeMessage(data: ByteArray, expectedState: Int): Map<Int, ByteArr
     }
     fields[HomeKitTlvType.ERROR]?.let { error ->
         val code = error.firstOrNull()?.toInt()?.and(0xFF) ?: -1
-        throw HomeKitPairingException("Receiver rejected pairing with error $code")
+        throw HomeKitPairingException("Receiver rejected pairing with error $code", receiverError = code)
     }
     val state = fields[HomeKitTlvType.STATE]
     if (state?.size != 1 || (state[0].toInt() and 0xFF) != expectedState) {

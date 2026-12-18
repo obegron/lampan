@@ -175,21 +175,67 @@ class AirPlay2Client(
         }
     }
 
-    /** Explicit user action that asks a PIN-mode receiver to show its setup code. */
-    fun requestSetupCode() {
+    /**
+     * Pairs with a receiver that shows a code on screen (TVs set to "require
+     * code"). The code belongs to the connection that requested it: closing
+     * the connection discards it, and each new request shows a new code. So
+     * [AirPlay2CodePairing] keeps one connection open from the code request
+     * until the user has typed the code in.
+     */
+    fun startCodePairing(): AirPlay2CodePairing {
         val identity = SessionIdentity.create()
-        val client = RtspClient(host, port, logBinaryBodies = false)
+        val headers = identity.commonHeaders()
+        val client = RtspClient(
+            host = host,
+            port = port,
+            logCallback = { message -> log("[AP2 wire] $message") },
+            logBinaryBodies = false,
+        )
         try {
-            log("[AP2] Asking $host:$port to display a setup code")
+            log("[AP2] Asking $host:$port to display a pairing code")
             client.connect()
-            checked(
-                client.sendRequest("POST", "/pair-pin-start", identity.commonHeaders()),
-                "pair-pin-start",
-            )
-            log("[AP2] Receiver accepted the setup-code request")
-        } finally {
+            checked(client.sendRequest("POST", "/pair-pin-start", headers), "pair-pin-start")
+            val setup = HomeKitPairSetup()
+            val m2 = pairStart(client, headers, setup)
+            log("[AP2] Receiver is showing a code; waiting for it to be entered")
+            return AirPlay2CodePairing(client, headers, setup, m2)
+        } catch (error: Exception) {
             client.close()
+            throw pairingError(error)
         }
+    }
+
+    /** One code-pairing attempt; see [startCodePairing]. Close it when done or cancelled. */
+    inner class AirPlay2CodePairing internal constructor(
+        private val client: RtspClient,
+        private val headers: Map<String, String>,
+        private val setup: HomeKitPairSetup,
+        private val m2: ByteArray,
+    ) : Closeable {
+        /** Completes pairing with the code shown on the receiver. */
+        fun finish(code: String): HomeKitPairingCredentials =
+            try {
+                pairFinish(client, headers, setup, m2, normalizePairingPassword(code.trim()))
+            } catch (error: HomeKitPairingException) {
+                throw if (error.receiverError == HOMEKIT_ERROR_AUTHENTICATION) {
+                    AirPlay2WrongCodeException(error)
+                } else {
+                    pairingError(error)
+                }
+            } catch (error: Exception) {
+                throw pairingError(error)
+            }
+
+        override fun close() = client.close()
+    }
+
+    private fun pairingError(error: Exception): Exception = when (error) {
+        is AirPlay2ConnectionException -> error
+        is java.net.SocketTimeoutException -> AirPlay2ConnectionException(
+            "The receiver didn't answer. Accept the AirPlay request on its screen, then try again.",
+            error,
+        )
+        else -> AirPlay2ConnectionException(error.message ?: "Pairing failed", error)
     }
 
     private fun pair(
@@ -198,8 +244,18 @@ class AirPlay2Client(
         password: String,
     ): HomeKitPairingCredentials {
         val setup = HomeKitPairSetup()
+        val m2 = pairStart(client, headers, setup)
+        return pairFinish(client, headers, setup, m2, password)
+    }
+
+    /** Pair-setup M1 -> M2. */
+    private fun pairStart(
+        client: RtspClient,
+        headers: Map<String, String>,
+        setup: HomeKitPairSetup,
+    ): ByteArray {
         log("[AP2] Pair-setup M1 -> M2")
-        val m2 = checked(
+        return checked(
             client.sendRequest(
                 "POST",
                 "/pair-setup",
@@ -207,14 +263,24 @@ class AirPlay2Client(
                 rawBody = setup.start(),
             ),
             "pair-setup M2",
-        )
+        ).rawBody
+    }
+
+    /** Pair-setup M3 -> M6 with the password or displayed code. */
+    private fun pairFinish(
+        client: RtspClient,
+        headers: Map<String, String>,
+        setup: HomeKitPairSetup,
+        m2: ByteArray,
+        password: String,
+    ): HomeKitPairingCredentials {
         log("[AP2] Pair-setup M3 -> M4")
         val m4 = checked(
             client.sendRequest(
                 "POST",
                 "/pair-setup",
                 headers + pairingHeaders,
-                rawBody = setup.continueWithPassword(m2.rawBody, password),
+                rawBody = setup.continueWithPassword(m2, password),
             ),
             "pair-setup M4",
         )
@@ -272,6 +338,7 @@ class AirPlay2Client(
     }
 
     private companion object {
+        const val HOMEKIT_ERROR_AUTHENTICATION = 2
         val pairingHeaders = mapOf(
             "Content-Type" to "application/octet-stream",
             "X-Apple-HKP" to "3",
@@ -279,8 +346,12 @@ class AirPlay2Client(
     }
 }
 
-class AirPlay2ConnectionException(message: String, cause: Throwable? = null) :
+open class AirPlay2ConnectionException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+/** The receiver rejected the entered pairing code. */
+class AirPlay2WrongCodeException(cause: Throwable? = null) :
+    AirPlay2ConnectionException("That code didn't match", cause)
 
 /** Preserve custom passwords, but canonicalize eight-digit HomeKit display codes. */
 internal fun normalizePairingPassword(value: String): String {

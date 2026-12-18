@@ -532,8 +532,12 @@ class AudioCaptureService : Service() {
             port = targetPort,
             name = capabilities?.name ?: address,
             useAirPlay2 = targetUsesAirPlay2,
-            transient = capabilities?.airPlay2RequiresPassword == false ||
-                (capabilities == null && fallbackTransient),
+            // A saved pairing (from a password or an on-screen code) always
+            // wins: receivers in code mode announce no password but still need it.
+            transient = !credentialStore.contains(address) && (
+                capabilities?.airPlay2RequiresPassword == false ||
+                    (capabilities == null && fallbackTransient)
+                ),
             password = enteredPassword?.takeIf(String::isNotEmpty)
                 ?: credentialStore.loadPassword(address)
                 ?: DEFAULT_TRANSIENT_PASSWORD.takeIf { targetUsesAirPlay2 },
