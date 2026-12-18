@@ -1,0 +1,1 @@
+Show AirPlay 1 receivers such as shairport-sync 4.3 as available instead of unavailable. Streaming to them already worked.

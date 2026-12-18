@@ -36,8 +36,8 @@ android {
         applicationId = "com.egron.lampan"
         minSdk = 29
         targetSdk = 36
-        versionCode = 32
-        versionName = "0.7.0"
+        versionCode = 33
+        versionName = "0.7.1"
         buildConfigField(
             "String",
             "SOURCE_REVISION_TIME_UTC",

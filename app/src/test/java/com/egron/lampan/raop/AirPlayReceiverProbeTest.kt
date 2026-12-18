@@ -114,15 +114,22 @@ class AirPlayReceiverProbeTest {
         }
     }
 
-    @Test(expected = AirPlay2ConnectionException::class)
-    fun serverErrorStillFailsTheProbe() {
+    @Test
+    fun serverErrorStillMeansTheReceiverIsOnline() {
+        // shairport-sync 4.3 answers GET /info with 500.
         ServerSocket(0).use { server ->
             val serverThread = respondOnce(server, "RTSP/1.0 500 Internal Server Error")
-            try {
-                AirPlayReceiverProbe("127.0.0.1", server.localPort).getInfo()
-            } finally {
-                serverThread.join(2_000)
-            }
+
+            val info = AirPlayReceiverProbe("127.0.0.1", server.localPort).getInfo()
+
+            assertEquals(null, info.receiverId)
+            serverThread.join(2_000)
         }
+    }
+
+    @Test(expected = Exception::class)
+    fun closedPortFailsTheProbe() {
+        val port = ServerSocket(0).use { it.localPort }
+        AirPlayReceiverProbe("127.0.0.1", port).getInfo()
     }
 }
