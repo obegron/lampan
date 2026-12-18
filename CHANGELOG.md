@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1
+
+- Show AirPlay 1 receivers as available whenever they answer the status check,
+  including shairport-sync 4.3, which replies with an error status. Streaming
+  to them already worked (thanks lePaulo for the report, #72).
+
 ## v0.7.0
 
 - Add a per-speaker audio channel: Stereo, Left only, Right only or Mono. Two
