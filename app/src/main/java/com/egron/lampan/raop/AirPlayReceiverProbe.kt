@@ -7,8 +7,6 @@ data class AirPlayReceiverInfo(
     val model: String?,
 )
 
-private val INFO_NOT_SUPPORTED_CODES = setOf(404, 405, 501)
-
 /** Quietly verifies that an endpoint answers AirPlay GET /info. */
 class AirPlayReceiverProbe(
     private val host: String,
@@ -32,14 +30,11 @@ class AirPlayReceiverProbe(
                 ),
                 logExchange = false,
             )
-            // Legacy AirPlay 1 receivers (shairport-sync classic, ShairportQt)
-            // answer RTSP but don't implement /info. They are online, just
-            // unidentified, so report them as reachable instead of failing.
-            val unsupported = response.code in INFO_NOT_SUPPORTED_CODES
-            if (response.code !in 200..299 && !unsupported) {
-                throw AirPlay2ConnectionException("GET /info returned RTSP ${response.code}")
-            }
-            if (unsupported || response.rawBody.isEmpty()) {
+            // Any RTSP reply means the receiver is online. Legacy AirPlay 1
+            // receivers don't implement /info and answer with an error status
+            // (shairport-sync classic 5.x: 501, 4.3: 500, ShairportQt: 404),
+            // so treat a non-2xx reply as reachable but unidentified.
+            if (response.code !in 200..299 || response.rawBody.isEmpty()) {
                 return AirPlayReceiverInfo(
                     receiverId = null,
                     receiverIds = emptySet(),
