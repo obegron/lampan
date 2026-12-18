@@ -13,7 +13,11 @@
   shown on speakers and TVs without visiting Settings first.
 - Show legacy AirPlay 1 receivers that don't support status checks, such as
   shairport-sync, as available instead of unavailable.
-- Fix speakers discovered at an IPv6 address failing to connect.
+- Fix speakers discovered at an IPv6 address failing to connect, and parse
+  bracketed IPv6 addresses (thanks lePaulo, #71).
+- Select several nearby speakers and add them together. Speakers already in
+  your list aren't offered again.
+- Show every saved speaker instead of a three-row list that scrolled on its own.
 - Hide Connection options for speakers with no protocol choice.
 - Multi-speaker playback is no longer marked experimental.
 
