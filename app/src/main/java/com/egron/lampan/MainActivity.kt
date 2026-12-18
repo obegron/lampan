@@ -430,6 +430,7 @@ fun MainScreen(
 
     // Pairing with a code shown on the TV. The open pairing holds the
     // connection that requested the code; closing it discards that code.
+    var savedAccessRevision by remember { mutableStateOf(0) }
     var codePairing by remember { mutableStateOf<AirPlay2Client.AirPlay2CodePairing?>(null) }
     var codePairingReceiver by remember { mutableStateOf("") }
     var codePairingName by remember { mutableStateOf("") }
@@ -472,7 +473,10 @@ fun MainScreen(
             try {
                 val credentials = withContext(Dispatchers.IO) { pairing.finish(codeEntry) }
                 airPlay2CredentialStore.save(codePairingReceiver, credentials)
+                // The pairing replaces any older password for this receiver.
+                runCatching { airPlay2CredentialStore.removePassword(codePairingReceiver) }
                 hasSavedAirPlay2Pairing = true
+                hasSavedAirPlay2Password = false
                 appendLog("[AP2] Paired with $codePairingName; future connections need no code")
                 closeCodePairing()
             } catch (error: AirPlay2WrongCodeException) {
@@ -524,7 +528,7 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(ipAddress) {
+    LaunchedEffect(ipAddress, savedAccessRevision) {
         val (host, port) = parseIpAndPort(ipAddress)
         if (host.isEmpty()) {
             hasSavedAirPlay2Pairing = false
@@ -662,6 +666,7 @@ fun MainScreen(
                 if (intent?.action == "com.egron.lampan.ERROR") {
                     val error = intent.getStringExtra("ERROR_MSG")
                     if (error != null) {
+                        savedAccessRevision++
                         errorMessage = error
                         isConnected = false
                         statusLogs = statusLogs + "Error: $error"
@@ -1714,11 +1719,9 @@ fun MainScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (
-                        needsPassword &&
-                        !hasSavedAirPlay2Pairing &&
-                        !hasSavedAirPlay2Password
-                    ) {
+                    // Offered even with a saved password: a TV switched from password
+                    // to code mode would otherwise need its password forgotten first.
+                    if (needsPassword && !hasSavedAirPlay2Pairing) {
                         OutlinedButton(
                             onClick = {
                                 if (parseIpAndPort(ipAddress).first.isEmpty()) {
@@ -1732,7 +1735,8 @@ fun MainScreen(
                         ) {
                             Text("Show code on speaker or TV")
                         }
-                    } else if (
+                    }
+                    if (
                         needsPassword &&
                         (hasSavedAirPlay2Pairing || hasSavedAirPlay2Password)
                     ) {

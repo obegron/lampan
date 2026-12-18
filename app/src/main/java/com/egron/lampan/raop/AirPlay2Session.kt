@@ -30,6 +30,8 @@ class AirPlay2Session(
     private val log: (String) -> Unit = {},
     private val transientPairing: Boolean = false,
     private val onTransientPasswordAuthenticated: () -> Unit = {},
+    /** The receiver refused saved access; true when it was a saved pairing, false for a password. */
+    private val onAccessRejected: (savedPairing: Boolean) -> Unit = {},
 ) {
     private val random = SecureRandom()
     private val encoder = AlacEncoder()
@@ -73,43 +75,48 @@ class AirPlay2Session(
         dataSocket = datagramSocket()
 
         try {
-            val connected = when {
-                transientPairing -> {
-                    val transient = AirPlay2Client(host, port, log).connectTransient(
-                        password ?: DEFAULT_TRANSIENT_PASSWORD,
-                    )
-                    onTransientPasswordAuthenticated()
-                    transient
-                }
-                credentials != null -> {
-                    AirPlay2Client(host, port, log).connect(
-                        credentials = credentials,
-                        password = null,
-                        onCredentialsCreated = onCredentialsCreated,
-                    ).connection
-                }
-                else -> {
-                    val pairingPassword = password ?: throw AirPlay2ConnectionException(
-                        "A receiver password or displayed setup code is required for first pairing",
-                    )
-                    try {
-                        log("[AP2] Trying transient password pairing")
-                        val transient =
-                            AirPlay2Client(host, port, log).connectTransient(pairingPassword)
+            val connected = try {
+                when {
+                    transientPairing -> {
+                        val transient = AirPlay2Client(host, port, log).connectTransient(
+                            password ?: DEFAULT_TRANSIENT_PASSWORD,
+                        )
                         onTransientPasswordAuthenticated()
                         transient
-                    } catch (transientError: Exception) {
-                        log(
-                            "[AP2] Transient pairing was not accepted; trying registered pairing " +
-                                "(${transientError.message})",
-                        )
+                    }
+                    credentials != null -> {
                         AirPlay2Client(host, port, log).connect(
-                            credentials = null,
-                            password = pairingPassword,
+                            credentials = credentials,
+                            password = null,
                             onCredentialsCreated = onCredentialsCreated,
                         ).connection
                     }
+                    else -> {
+                        val pairingPassword = password ?: throw AirPlay2ConnectionException(
+                            "A receiver password or displayed setup code is required for first pairing",
+                        )
+                        try {
+                            log("[AP2] Trying transient password pairing")
+                            val transient =
+                                AirPlay2Client(host, port, log).connectTransient(pairingPassword)
+                            onTransientPasswordAuthenticated()
+                            transient
+                        } catch (transientError: Exception) {
+                            log(
+                                "[AP2] Transient pairing was not accepted; trying registered pairing " +
+                                    "(${transientError.message})",
+                            )
+                            AirPlay2Client(host, port, log).connect(
+                                credentials = null,
+                                password = pairingPassword,
+                                onCredentialsCreated = onCredentialsCreated,
+                            ).connection
+                        }
+                    }
                 }
+            } catch (rejected: AirPlay2AccessRejectedException) {
+                onAccessRejected(rejected.savedPairing)
+                throw rejected
             }
             connection = connected
             audioCipher = AirPlay2AudioPacketCipher(

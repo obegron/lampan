@@ -12,6 +12,7 @@ object HomeKitTlvType {
     const val ENCRYPTED_DATA = 0x05
     const val STATE = 0x06
     const val ERROR = 0x07
+    const val RETRY_DELAY = 0x08
     const val SIGNATURE = 0x0A
     const val FLAGS = 0x13
 }

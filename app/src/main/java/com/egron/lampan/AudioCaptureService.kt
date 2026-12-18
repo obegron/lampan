@@ -577,6 +577,24 @@ class AudioCaptureService : Service() {
                     },
                     log = sessionLog,
                     transientPairing = target.transient,
+                    onAccessRejected = { savedPairing ->
+                        // Forget only what the receiver refused, so the app offers
+                        // pairing again instead of retrying stale access.
+                        try {
+                            if (savedPairing) {
+                                credentialStore.remove(target.address)
+                                sendStatusBroadcast("[AP2] Saved pairing was rejected and removed")
+                            } else if (
+                                target.password != null &&
+                                credentialStore.loadPassword(target.address) == target.password
+                            ) {
+                                credentialStore.removePassword(target.address)
+                                sendStatusBroadcast("[AP2] Saved password was rejected and removed")
+                            }
+                        } catch (error: AirPlay2CredentialStoreException) {
+                            sendStatusBroadcast("[AP2] Could not clear rejected access: ${error.message}")
+                        }
+                    },
                     onTransientPasswordAuthenticated = {
                         if (!target.password.isNullOrEmpty()) {
                             try {

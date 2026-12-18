@@ -106,6 +106,9 @@ class AirPlay2Client(
             )
         } catch (error: Exception) {
             client.close()
+            if (isAccessRejection(error)) {
+                throw AirPlay2AccessRejectedException(savedPairing = credentials != null, cause = error)
+            }
             if (error is AirPlay2ConnectionException) throw error
             throw AirPlay2ConnectionException(
                 error.message ?: "AirPlay 2 connection failed",
@@ -167,6 +170,9 @@ class AirPlay2Client(
             return AirPlay2Connection(client, keys, headers)
         } catch (error: Exception) {
             client.close()
+            if (isAccessRejection(error)) {
+                throw AirPlay2AccessRejectedException(savedPairing = false, cause = error)
+            }
             if (error is AirPlay2ConnectionException) throw error
             throw AirPlay2ConnectionException(
                 error.message ?: "Transient AirPlay 2 connection failed",
@@ -197,6 +203,7 @@ class AirPlay2Client(
             checked(client.sendRequest("POST", "/pair-pin-start", headers), "pair-pin-start")
             val setup = HomeKitPairSetup()
             val m2 = pairStart(client, headers, setup)
+            throwIfPairingRefused(m2)
             log("[AP2] Receiver is showing a code; waiting for it to be entered")
             return AirPlay2CodePairing(client, headers, setup, m2)
         } catch (error: Exception) {
@@ -228,6 +235,32 @@ class AirPlay2Client(
 
         override fun close() = client.close()
     }
+
+    /**
+     * After repeated wrong codes a receiver answers M2 with an error instead
+     * of a challenge, sometimes with the number of seconds to wait.
+     */
+    private fun throwIfPairingRefused(m2: ByteArray) {
+        val fields = runCatching { HomeKitTlv.decode(m2) }.getOrNull() ?: return
+        val error = fields[HomeKitTlvType.ERROR]?.firstOrNull()?.toInt()?.and(0xFF) ?: return
+        val waitSeconds = fields[HomeKitTlvType.RETRY_DELAY]
+            ?.foldIndexed(0L) { index, total, byte -> total or ((byte.toLong() and 0xFF) shl (8 * index)) }
+        throw AirPlay2ConnectionException(
+            when {
+                waitSeconds != null && waitSeconds > 0 ->
+                    "The receiver asks to wait $waitSeconds seconds before pairing again."
+                error == HOMEKIT_ERROR_MAX_TRIES || error == HOMEKIT_ERROR_BACKOFF ->
+                    "Too many pairing attempts. Wait a little, then try again."
+                else -> "The receiver refused pairing (error $error)."
+            },
+        )
+    }
+
+    private fun isAccessRejection(error: Throwable): Boolean =
+        // Only pairing steps count; an early GET /info refusal says nothing about saved access.
+        (error is AirPlay2RtspStatusException && "pair-" in error.step &&
+            error.code in ACCESS_REJECTED_STATUSES) ||
+            (error is HomeKitPairingException && error.receiverError == HOMEKIT_ERROR_AUTHENTICATION)
 
     private fun pairingError(error: Exception): Exception = when (error) {
         is AirPlay2ConnectionException -> error
@@ -302,9 +335,7 @@ class AirPlay2Client(
     }
 
     private fun checked(response: RtspResponse, step: String): RtspResponse {
-        if (response.code !in 200..299) {
-            throw AirPlay2ConnectionException("$step returned RTSP ${response.code}")
-        }
+        if (response.code !in 200..299) throw AirPlay2RtspStatusException(step, response.code)
         return response
     }
 
@@ -339,6 +370,11 @@ class AirPlay2Client(
 
     private companion object {
         const val HOMEKIT_ERROR_AUTHENTICATION = 2
+        const val HOMEKIT_ERROR_BACKOFF = 3
+        const val HOMEKIT_ERROR_MAX_TRIES = 5
+
+        /** Statuses receivers use to refuse a pairing or credentials (470: Apple TV). */
+        val ACCESS_REJECTED_STATUSES = setOf(401, 403, 470)
         val pairingHeaders = mapOf(
             "Content-Type" to "application/octet-stream",
             "X-Apple-HKP" to "3",
@@ -348,6 +384,26 @@ class AirPlay2Client(
 
 open class AirPlay2ConnectionException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+/** A pairing step answered with a non-2xx RTSP status. */
+class AirPlay2RtspStatusException(val step: String, val code: Int) :
+    AirPlay2ConnectionException("$step returned RTSP $code")
+
+/**
+ * The receiver refused Lampan's access: a saved pairing it no longer knows
+ * (e.g. Lampan was removed from the TV), or a password it doesn't accept.
+ */
+class AirPlay2AccessRejectedException(val savedPairing: Boolean, cause: Throwable? = null) :
+    AirPlay2ConnectionException(
+        if (savedPairing) {
+            "The receiver no longer accepts Lampan's saved pairing. " +
+                "Select it and tap Show code on speaker or TV to pair again."
+        } else {
+            "The receiver didn't accept the password. " +
+                "Enter it again, or tap Show code on speaker or TV."
+        },
+        cause,
+    )
 
 /** The receiver rejected the entered pairing code. */
 class AirPlay2WrongCodeException(cause: Throwable? = null) :
