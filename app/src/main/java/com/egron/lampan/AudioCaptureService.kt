@@ -532,8 +532,12 @@ class AudioCaptureService : Service() {
             port = targetPort,
             name = capabilities?.name ?: address,
             useAirPlay2 = targetUsesAirPlay2,
-            transient = capabilities?.airPlay2RequiresPassword == false ||
-                (capabilities == null && fallbackTransient),
+            // A saved pairing (from a password or an on-screen code) always
+            // wins: receivers in code mode announce no password but still need it.
+            transient = !credentialStore.contains(address) && (
+                capabilities?.airPlay2RequiresPassword == false ||
+                    (capabilities == null && fallbackTransient)
+                ),
             password = enteredPassword?.takeIf(String::isNotEmpty)
                 ?: credentialStore.loadPassword(address)
                 ?: DEFAULT_TRANSIENT_PASSWORD.takeIf { targetUsesAirPlay2 },
@@ -573,6 +577,24 @@ class AudioCaptureService : Service() {
                     },
                     log = sessionLog,
                     transientPairing = target.transient,
+                    onAccessRejected = { savedPairing ->
+                        // Forget only what the receiver refused, so the app offers
+                        // pairing again instead of retrying stale access.
+                        try {
+                            if (savedPairing) {
+                                credentialStore.remove(target.address)
+                                sendStatusBroadcast("[AP2] Saved pairing was rejected and removed")
+                            } else if (
+                                target.password != null &&
+                                credentialStore.loadPassword(target.address) == target.password
+                            ) {
+                                credentialStore.removePassword(target.address)
+                                sendStatusBroadcast("[AP2] Saved password was rejected and removed")
+                            }
+                        } catch (error: AirPlay2CredentialStoreException) {
+                            sendStatusBroadcast("[AP2] Could not clear rejected access: ${error.message}")
+                        }
+                    },
                     onTransientPasswordAuthenticated = {
                         if (!target.password.isNullOrEmpty()) {
                             try {

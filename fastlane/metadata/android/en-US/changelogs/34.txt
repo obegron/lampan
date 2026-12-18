@@ -1,0 +1,1 @@
+Pair with TVs that show a code on screen, such as Sony Bravia set to require a code: type the code shown on the TV and Lampan remembers it. Switching a TV from password to code no longer needs the password forgotten first, and Lampan explains how to pair again when a receiver stops accepting its saved access.

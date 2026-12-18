@@ -24,7 +24,7 @@ compatible receivers such as Sony Bravia TVs.
 
 - **System-wide playback capture** for apps that allow Android audio capture.
 - **AirPlay 1** support, tested with IKEA Symfonisk/Sonos receivers.
-- **Native AirPlay 2** pairing and encrypted realtime ALAC audio, tested with a
+- **Native AirPlay 2** pairing (password or on-screen code) and encrypted realtime ALAC audio, tested with a
   Sony Bravia.
 - **Automatic discovery** of AirPlay 1 and AirPlay 2 services, with duplicate
   receiver records merged into one device.
@@ -60,7 +60,7 @@ with Android Keystore.
 | Receiver path | Status |
 | --- | --- |
 | AirPlay 1 / RAOP | Tested with IKEA Symfonisk; preferred automatically on dual-protocol Sonos devices. |
-| AirPlay 2 realtime ALAC + NTP | Tested with a Sony Bravia, including pairing, encrypted audio, and volume control. |
+| AirPlay 2 realtime ALAC + NTP | Tested with a Sony Bravia, including password and on-screen code pairing, encrypted audio, and volume control. |
 | AirPlay 2 receivers requiring PTP | Not available to an ordinary Android app because PTP uses privileged UDP ports 319/320. Lampan uses AirPlay 1 when the receiver also offers it. |
 | Multiple receivers | Supported. Different receiver buffers can introduce a fixed audible offset; use Speaker timing or microphone calibration to correct it. |
 

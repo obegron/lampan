@@ -101,6 +101,7 @@ import com.egron.lampan.audio.ChannelMode
 import com.egron.lampan.audio.playChannelTestTone
 import com.egron.lampan.raop.AirPlayDevice
 import com.egron.lampan.raop.AirPlay2Client
+import com.egron.lampan.raop.AirPlay2WrongCodeException
 import com.egron.lampan.raop.AirPlayDiscovery
 import com.egron.lampan.raop.AirPlayProtocol
 import com.egron.lampan.raop.AirPlayReceiverProbe
@@ -427,6 +428,72 @@ fun MainScreen(
         }
     }
 
+    // Pairing with a code shown on the TV. The open pairing holds the
+    // connection that requested the code; closing it discards that code.
+    var savedAccessRevision by remember { mutableStateOf(0) }
+    var codePairing by remember { mutableStateOf<AirPlay2Client.AirPlay2CodePairing?>(null) }
+    var codePairingReceiver by remember { mutableStateOf("") }
+    var codePairingName by remember { mutableStateOf("") }
+    var codeEntry by remember { mutableStateOf("") }
+    var codeRejected by remember { mutableStateOf(false) }
+    var codePairingBusy by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { codePairing?.close() } }
+
+    fun startCodePairing() {
+        val (host, port) = parseIpAndPort(ipAddress)
+        codePairingReceiver = normalizedReceiverAddress(ipAddress)
+        codePairingName = selectedDevice?.name ?: host
+        codeEntry = ""
+        codeRejected = false
+        isConnecting = true
+        uiScope.launch {
+            try {
+                codePairing = withContext(Dispatchers.IO) {
+                    AirPlay2Client(host, port, appendLog).startCodePairing()
+                }
+            } catch (error: Exception) {
+                errorMessage = error.message ?: "Couldn't ask the receiver for a code"
+                appendLog("[AP2] Code request failed: ${error.message}")
+            } finally {
+                isConnecting = false
+            }
+        }
+    }
+
+    fun closeCodePairing() {
+        codePairing?.let { pairing -> uiScope.launch(Dispatchers.IO) { pairing.close() } }
+        codePairing = null
+        codeRejected = false
+    }
+
+    fun finishCodePairing() {
+        val pairing = codePairing ?: return
+        codePairingBusy = true
+        uiScope.launch {
+            try {
+                val credentials = withContext(Dispatchers.IO) { pairing.finish(codeEntry) }
+                airPlay2CredentialStore.save(codePairingReceiver, credentials)
+                // The pairing replaces any older password for this receiver.
+                runCatching { airPlay2CredentialStore.removePassword(codePairingReceiver) }
+                hasSavedAirPlay2Pairing = true
+                hasSavedAirPlay2Password = false
+                appendLog("[AP2] Paired with $codePairingName; future connections need no code")
+                closeCodePairing()
+            } catch (error: AirPlay2WrongCodeException) {
+                // This attempt is spent; a new code is needed to try again.
+                withContext(Dispatchers.IO) { pairing.close() }
+                codePairing = null
+                codeRejected = true
+            } catch (error: Exception) {
+                errorMessage = "Pairing with $codePairingName failed: ${error.message}"
+                appendLog("[AP2] Code pairing failed: ${error.message}")
+                closeCodePairing()
+            } finally {
+                codePairingBusy = false
+            }
+        }
+    }
+
     fun setChannel(address: String, mode: ChannelMode) {
         prefsManager.saveReceiverChannel(address, mode)
         channelRevision++
@@ -461,7 +528,7 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(ipAddress) {
+    LaunchedEffect(ipAddress, savedAccessRevision) {
         val (host, port) = parseIpAndPort(ipAddress)
         if (host.isEmpty()) {
             hasSavedAirPlay2Pairing = false
@@ -599,6 +666,7 @@ fun MainScreen(
                 if (intent?.action == "com.egron.lampan.ERROR") {
                     val error = intent.getStringExtra("ERROR_MSG")
                     if (error != null) {
+                        savedAccessRevision++
                         errorMessage = error
                         isConnected = false
                         statusLogs = statusLogs + "Error: $error"
@@ -736,6 +804,58 @@ fun MainScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmForgetAirPlay2Pairing = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (codePairing != null || codeRejected) {
+        AlertDialog(
+            onDismissRequest = { if (!codePairingBusy) closeCodePairing() },
+            title = { Text(if (codeRejected) "Code didn't match" else "Enter the code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        if (codeRejected) {
+                            "Show a new code on $codePairingName and try again."
+                        } else {
+                            "Type the code shown on $codePairingName."
+                        },
+                    )
+                    if (!codeRejected) {
+                        OutlinedTextField(
+                            value = codeEntry,
+                            onValueChange = { codeEntry = it.take(16) },
+                            label = { Text("Code") },
+                            singleLine = true,
+                            enabled = !codePairingBusy,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (codeEntry.isNotBlank()) finishCodePairing() },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (codeRejected) {
+                    TextButton(onClick = { startCodePairing() }, enabled = !isConnecting) {
+                        Text("Show new code")
+                    }
+                } else {
+                    TextButton(
+                        onClick = { finishCodePairing() },
+                        enabled = codeEntry.isNotBlank() && !codePairingBusy,
+                    ) { Text(if (codePairingBusy) "Pairing…" else "Pair") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { closeCodePairing() }, enabled = !codePairingBusy) {
                     Text("Cancel")
                 }
             },
@@ -1599,30 +1719,15 @@ fun MainScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (
-                        needsPassword &&
-                        !hasSavedAirPlay2Pairing &&
-                        !hasSavedAirPlay2Password
-                    ) {
+                    // Offered even with a saved password: a TV switched from password
+                    // to code mode would otherwise need its password forgotten first.
+                    if (needsPassword && !hasSavedAirPlay2Pairing) {
                         OutlinedButton(
                             onClick = {
-                                val (host, port) = parseIpAndPort(ipAddress)
-                                if (host.isEmpty()) {
+                                if (parseIpAndPort(ipAddress).first.isEmpty()) {
                                     errorMessage = "Enter a receiver IP address first"
                                 } else {
-                                    isConnecting = true
-                                    uiScope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                AirPlay2Client(host, port, appendLog).requestSetupCode()
-                                            }
-                                        } catch (error: Exception) {
-                                            errorMessage = "Setup-code request failed: ${error.message}"
-                                            appendLog("[AP2] Setup-code request failed: ${error.message}")
-                                        } finally {
-                                            isConnecting = false
-                                        }
-                                    }
+                                    startCodePairing()
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1630,7 +1735,8 @@ fun MainScreen(
                         ) {
                             Text("Show code on speaker or TV")
                         }
-                    } else if (
+                    }
+                    if (
                         needsPassword &&
                         (hasSavedAirPlay2Pairing || hasSavedAirPlay2Password)
                     ) {

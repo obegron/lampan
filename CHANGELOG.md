@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.0
+
+- Pair with TVs that show a code on screen. "Show code on speaker or TV" now
+  keeps the connection open while you type the code, so TVs set to require a
+  code (such as Sony Bravia set to "first time only") pair and stream. A wrong
+  code offers a new one.
+- Offer code pairing even when a password is saved, so switching a TV from
+  password to code no longer requires forgetting the password first.
+- When a receiver no longer accepts Lampan's saved pairing or password,
+  forget it and explain how to pair again instead of showing an RTSP error.
+- Show how long to wait when a receiver pauses pairing after wrong codes.
+
 ## v0.7.1
 
 - Show AirPlay 1 receivers as available whenever they answer the status check,
