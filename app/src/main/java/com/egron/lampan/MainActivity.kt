@@ -380,6 +380,53 @@ fun MainScreen(
     val showPairTip = pairRoles != null && !isAddingDevice && pairConfirmation == null
     val showPairConfirmation = pairConfirmation != null && !isAddingDevice
 
+    var discoveredSelection by remember { mutableStateOf(emptySet<String>()) }
+
+    /**
+     * Saves the chosen nearby speakers and selects them. While streaming, a
+     * single speaker joins the stream live; several are saved so they can be
+     * ticked in the list, since live joins happen one at a time.
+     */
+    fun addDiscoveredSpeakers(devices: List<AirPlayDevice>) {
+        if (devices.isEmpty()) return
+        val added = devices.map { device ->
+            val rememberedPreference = knownDevices
+                .firstOrNull { it.ip == device.ip }
+                ?.protocolPreference
+            device.copy(protocolPreference = rememberedPreference).also {
+                prefsManager.saveAirPlayCapabilities(it, currentSsid)
+            }
+        }
+        knownDevices = prefsManager.getKnownAirPlayDevices(currentSsid)
+        discoveredSelection = emptySet()
+        val first = added.first()
+        selectedDevice = first
+        receiverProtocol = first.preferredProtocol
+        isAddingDevice = false
+        addDeviceReturnState = null
+        isScanning = false
+        updateIpAddress(preferredReceiverAddress(first))
+        if (!isConnected) {
+            selectedReceiverAddresses = added.map(::preferredReceiverAddress).toSet()
+        } else if (added.size == 1) {
+            val address = preferredReceiverAddress(first)
+            val missingAccess = first.preferredProtocol == AirPlayProtocol.AIRPLAY_2 &&
+                first.airPlay2RequiresPassword != false &&
+                !airPlay2CredentialStore.contains(address) &&
+                !airPlay2CredentialStore.containsPassword(address)
+            when {
+                address in selectedReceiverAddresses -> Unit
+                missingAccess -> errorMessage =
+                    "Connect to ${first.name} alone once to save its " +
+                        "AirPlay 2 password before adding it live"
+                pendingReceiverAddresses.isEmpty() -> {
+                    pendingReceiverAddresses = setOf(address)
+                    addReceiverToStream(context, address)
+                }
+            }
+        }
+    }
+
     fun setChannel(address: String, mode: ChannelMode) {
         prefsManager.saveReceiverChannel(address, mode)
         channelRevision++
@@ -803,6 +850,7 @@ fun MainScreen(
     LaunchedEffect(isScanning) {
         if (isScanning) {
             hasSearched = true
+            discoveredSelection = emptySet()
             discovery.discoverDevices().collect {
                 discoveredDevices = it
                 receiverReachabilityByAddress = receiverReachabilityByAddress +
@@ -1222,65 +1270,68 @@ fun MainScreen(
                         (isAddingDevice || knownDevices.isEmpty()) &&
                         discoveredDevices.isNotEmpty()
                     ) {
+                        // Speakers already in the list aren't offered again.
+                        val newDevices = discoveredDevices.filter { found ->
+                            knownDevices.none { it.ip == found.ip }
+                        }
+                        val hiddenCount = discoveredDevices.size - newDevices.size
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Nearby speakers",
                             style = MaterialTheme.typography.titleMedium
                         )
+                        if (newDevices.isEmpty()) {
+                            Text(
+                                "All nearby speakers are already in your list.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                "Select the speakers to add." + when (hiddenCount) {
+                                    0 -> ""
+                                    1 -> " 1 speaker already in your list isn't shown."
+                                    else -> " $hiddenCount speakers already in your list aren't shown."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
-                        // Show every result; a fixed-height inner list hid
-                        // speakers past the third.
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            discoveredDevices.forEach { device ->
+                            newDevices.forEach { device ->
+                                val address = preferredReceiverAddress(device)
                                 DeviceRow(
                                     device = device,
-                                    status = if (
-                                        preferredReceiverAddress(device) in pendingReceiverAddresses
-                                    ) {
-                                        ReceiverReachability.CHECKING
-                                    } else {
-                                        ReceiverReachability.REACHABLE
-                                    },
+                                    selected = address in discoveredSelection,
+                                    status = ReceiverReachability.REACHABLE,
                                 ) {
-                                    val rememberedPreference = knownDevices
-                                        .firstOrNull { it.ip == device.ip }
-                                        ?.protocolPreference
-                                    val selected = device.copy(
-                                        protocolPreference = rememberedPreference,
-                                    )
-                                    val protocol = selected.preferredProtocol
-                                    val port = requireNotNull(selected.portFor(protocol))
-                                    selectedDevice = selected
-                                    receiverProtocol = protocol
-                                    prefsManager.saveAirPlayCapabilities(selected, currentSsid)
-                                    knownDevices = prefsManager.getKnownAirPlayDevices(currentSsid)
-                                    isAddingDevice = false
-                                    addDeviceReturnState = null
-                                    updateIpAddress("${selected.ip}:$port")
-                                    isScanning = false
-                                    val address = preferredReceiverAddress(selected)
-                                    if (isConnected) {
-                                        val missingAccess = protocol == AirPlayProtocol.AIRPLAY_2 &&
-                                            selected.airPlay2RequiresPassword != false &&
-                                            !airPlay2CredentialStore.contains(address) &&
-                                            !airPlay2CredentialStore.containsPassword(address)
-                                        when {
-                                            address in selectedReceiverAddresses -> Unit
-                                            missingAccess -> errorMessage =
-                                                "Connect to ${selected.name} alone once to save its " +
-                                                    "AirPlay 2 password before adding it live"
-                                            pendingReceiverAddresses.isEmpty() -> {
-                                                pendingReceiverAddresses = setOf(address)
-                                                addReceiverToStream(context, address)
-                                            }
-                                        }
+                                    discoveredSelection = if (address in discoveredSelection) {
+                                        discoveredSelection - address
                                     } else {
-                                        selectedReceiverAddresses = setOf(address)
+                                        discoveredSelection + address
                                     }
                                 }
+                            }
+                        }
+                        val chosen = newDevices.filter { preferredReceiverAddress(it) in discoveredSelection }
+                        if (newDevices.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = { addDiscoveredSpeakers(chosen) },
+                                enabled = chosen.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            ) {
+                                Text(
+                                    when (chosen.size) {
+                                        0 -> "Select speakers to add"
+                                        1 -> "Add speaker"
+                                        else -> "Add ${chosen.size} speakers"
+                                    },
+                                )
                             }
                         }
                     }
