@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -339,6 +340,8 @@ fun MainScreen(
         mutableStateOf(prefsManager.isDebugInformationEnabled())
     }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    val nowPlaying by NowPlayingRepository.info.collectAsState()
     var showManualEntry by rememberSaveable { mutableStateOf(initialIpAddress.isNotBlank() && initialDevice == null) }
     var showReceiverOptions by rememberSaveable { mutableStateOf(false) }
     var nowPlayingInformationEnabled by remember {
@@ -669,6 +672,7 @@ fun MainScreen(
                         savedAccessRevision++
                         errorMessage = error
                         isConnected = false
+                        showPlayer = false
                         statusLogs = statusLogs + "Error: $error"
                     }
                 } else if (intent?.action == "com.egron.lampan.STATUS") {
@@ -705,6 +709,9 @@ fun MainScreen(
                         AudioCaptureService.EXTRA_RECEIVER_ERROR,
                     )
                     isConnected = streamActive
+                    // Close the player only on the service's word: right after a
+                    // configuration change isConnected is briefly false.
+                    if (!streamActive) showPlayer = false
                     phoneMediaMuted = intent.getBooleanExtra(AudioCaptureService.EXTRA_PHONE_MEDIA_MUTED, false)
                     isConnecting = false
                     if (streamActive && active.isNotEmpty()) {
@@ -1137,6 +1144,45 @@ fun MainScreen(
         showSettings = false
     }
 
+    val streamingSpeakerNames = remember(selectedReceiverAddresses, knownDevices) {
+        val names = knownDevices.associate { preferredReceiverAddress(it) to it.name }
+        selectedReceiverAddresses.map { names[it] ?: it }.sorted()
+    }
+    val stopStreaming = {
+        stopService(context)
+        pendingReceiverAddresses = emptySet()
+        isConnected = false
+        showPlayer = false
+    }
+
+    // Hoisted so closing the player returns to the same scroll position.
+    val mainScrollState = rememberScrollState()
+
+    if (showPlayer) {
+        BackHandler { showPlayer = false }
+        NowPlayingScreen(
+            info = nowPlaying,
+            speakerNames = streamingSpeakerNames,
+            isDarkTheme = isDarkTheme,
+            volumePercent = (volume * 100).roundToInt(),
+            onVolumeChange = { percent ->
+                volume = percent / 100f
+                val requestId = ++volumeRequestId
+                context.startService(
+                    Intent(context, AudioCaptureService::class.java).apply {
+                        action = "SET_VOLUME"
+                        putExtra("VOLUME", percent / 100f)
+                        putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
+                    },
+                )
+            },
+            onCommand = NowPlayingRepository::send,
+            onStop = stopStreaming,
+            onClose = { showPlayer = false },
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1191,7 +1237,7 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(mainScrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
             HeaderCard(
@@ -1201,6 +1247,15 @@ fun MainScreen(
                 currentSsid = currentSsid,
                 onOpenSettings = { showSettings = true },
             )
+
+            if (isConnected) {
+                NowPlayingBar(
+                    info = nowPlaying,
+                    speakerNames = streamingSpeakerNames,
+                    onOpen = { showPlayer = true },
+                    onCommand = NowPlayingRepository::send,
+                )
+            }
 
             SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Find a speaker" else "Choose speakers") {
                 if (knownDevices.isNotEmpty() && !isAddingDevice) {
@@ -1835,11 +1890,7 @@ fun MainScreen(
                 if (isConnected) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
-                        onClick = {
-                            stopService(context)
-                            pendingReceiverAddresses = emptySet()
-                            isConnected = false
-                        },
+                        onClick = stopStreaming,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.secondary
