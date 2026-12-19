@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -36,10 +37,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.stateDescription
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -174,8 +182,8 @@ internal fun NowPlayingScreen(
         ) {
             val landscape = maxWidth > maxHeight
             if (landscape) {
-                // Height is scarce here, so the top bar joins the controls column,
-                // which scrolls rather than squashing the Stop button.
+                // Height is scarce here: the top bar (with a compact Stop) joins the
+                // controls column, which scrolls if text is very large.
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -194,9 +202,8 @@ internal fun NowPlayingScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     ) {
-                        PlayerTopBar(speakerNames, onClose)
+                        PlayerTopBar(speakerNames, onClose, onStop = onStop)
                         PlayerDetails(track, speakerNames, volumePercent, onVolumeChange, onCommand, compact = true)
-                        StopButton(onStop, compact = true)
                     }
                 }
             } else {
@@ -223,7 +230,11 @@ internal fun NowPlayingScreen(
 }
 
 @Composable
-private fun PlayerTopBar(speakerNames: List<String>, onClose: () -> Unit) {
+private fun PlayerTopBar(
+    speakerNames: List<String>,
+    onClose: () -> Unit,
+    onStop: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -231,19 +242,29 @@ private fun PlayerTopBar(speakerNames: List<String>, onClose: () -> Unit) {
         IconButton(onClick = onClose, modifier = Modifier.testTag("close_player")) {
             Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Close player")
         }
-        Spacer(modifier = Modifier.weight(1f))
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
         ) {
             Text(
-                text = "Playing on ${speakerSummary(speakerNames)}",
+                // Beside the compact Stop there is only room for the speaker names.
+                text = if (onStop != null) {
+                    speakerSummary(speakerNames)
+                } else {
+                    "Playing on ${speakerSummary(speakerNames)}"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             )
+        }
+        }
+        if (onStop != null) {
+            Spacer(modifier = Modifier.size(8.dp))
+            StopButton(onStop, compact = true)
         }
     }
 }
@@ -310,10 +331,96 @@ private fun ColumnScope.PlayerDetails(
             )
         }
     }
+    if (track?.durationMs != null && track.positionMs != null) {
+        PositionRow(track, onCommand)
+    }
     if (track != null && track.hasControls) {
         TransportRow(track, onCommand, playSize = if (compact) 56.dp else 72.dp)
     }
     VolumeRow(volumePercent, onVolumeChange)
+}
+
+/** Elapsed time and length; draggable to jump when the source app allows seeking. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PositionRow(track: NowPlayingInfo, onCommand: (MediaCommand) -> Unit) {
+    val duration = track.durationMs ?: return
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(track.isPlaying, track.positionReadAtMs) {
+        now = SystemClock.elapsedRealtime()
+        while (track.isPlaying) {
+            delay(500)
+            now = SystemClock.elapsedRealtime()
+        }
+    }
+    var dragging by remember(track.title) { mutableStateOf<Float?>(null) }
+    val shown = dragging?.toLong() ?: track.positionAt(now) ?: 0L
+    val timeLabel = "${formatTrackTime(shown)} of ${formatTrackTime(duration)}"
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (track.canSeek) {
+            Slider(
+                value = shown.toFloat(),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let { onCommand(MediaCommand.SeekTo(it.toLong())) }
+                    dragging = null
+                },
+                valueRange = 0f..duration.toFloat(),
+                // Thinner than the volume slider so the two don't read as the same control.
+                track = { FlatTrack(it, Modifier.height(6.dp)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("seek_bar")
+                    .semantics {
+                        contentDescription = "Song position"
+                        stateDescription = timeLabel
+                    },
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { (shown.toFloat() / duration).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+                    .height(6.dp)
+                    .testTag("song_progress")
+                    .semantics { stateDescription = timeLabel },
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                drawStopIndicator = {},
+            )
+        }
+        val timeStyle = MaterialTheme.typography.bodySmall
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(formatTrackTime(shown), style = timeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(formatTrackTime(duration), style = timeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+internal fun formatTrackTime(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = totalSeconds % 3600 / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
+/** The flat slider track used by Lampan's volume sliders. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FlatTrack(state: SliderState, modifier: Modifier = Modifier) {
+    SliderDefaults.Track(
+        state,
+        modifier = modifier,
+        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant),
+        drawStopIndicator = null,
+        drawTick = { _, _ -> },
+    )
 }
 
 @Composable
@@ -400,16 +507,7 @@ private fun VolumeRow(volumePercent: Int, onVolumeChange: (Int) -> Unit) {
             },
             valueRange = 0f..100f,
             // Same look as the speaker volume sliders on the main screen.
-            track = {
-                SliderDefaults.Track(
-                    it,
-                    colors = SliderDefaults.colors(
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    drawStopIndicator = null,
-                    drawTick = { _, _ -> },
-                )
-            },
+            track = { FlatTrack(it) },
             modifier = Modifier
                 .weight(1f)
                 .semantics { contentDescription = "Speaker volume" },
@@ -426,14 +524,15 @@ private fun VolumeRow(volumePercent: Int, onVolumeChange: (Int) -> Unit) {
 private fun StopButton(onStop: () -> Unit, compact: Boolean = false) {
     OutlinedButton(
         onClick = onStop,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (compact) 48.dp else 52.dp)
-            .testTag("player_stop"),
+        modifier = (if (compact) Modifier else Modifier.fillMaxWidth())
+            .heightIn(min = if (compact) 40.dp else 52.dp)
+            .testTag("player_stop")
+            .semantics { contentDescription = "Stop streaming" },
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
     ) {
-        Text("Stop streaming")
+        // The compact button sits in the landscape top bar, where width is short.
+        Text(if (compact) "Stop" else "Stop streaming")
     }
 }
 

@@ -76,6 +76,20 @@ class NowPlayingScreenTest {
         compose.onNodeWithContentDescription("Play").assertIsDisplayed()
     }
 
+    @Test fun seekBarShowsTimeAndOnlyWhenSeekable() {
+        val timed = track.copy(positionMs = 65_000, durationMs = 240_000, isPlaying = false)
+        show(timed.copy(canSeek = true))
+        compose.onNodeWithTag("seek_bar").assertIsDisplayed()
+        compose.onNodeWithText("1:05").assertIsDisplayed()
+        compose.onNodeWithText("4:00").assertIsDisplayed()
+    }
+
+    @Test fun progressWithoutSeekingIsReadOnly() {
+        show(track.copy(positionMs = 65_000, durationMs = 240_000, isPlaying = false, canSeek = false))
+        compose.onNodeWithTag("song_progress").assertIsDisplayed()
+        compose.onNodeWithTag("seek_bar").assertDoesNotExist()
+    }
+
     @Test fun unsupportedControlsAreHidden() {
         show(track.copy(canPlayPause = false, canSkipNext = false, canSkipPrevious = false))
         compose.onNodeWithTag("play_pause").assertDoesNotExist()

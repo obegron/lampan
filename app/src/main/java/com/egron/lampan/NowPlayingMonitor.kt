@@ -180,6 +180,8 @@ internal class NowPlayingMonitor(
                 canPlayPause = actions and PLAY_PAUSE_ACTIONS != 0L,
                 canSkipNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
                 canSkipPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
+                canSeek = duration != null && actions and PlaybackState.ACTION_SEEK_TO != 0L,
+                positionReadAtMs = SystemClock.elapsedRealtime(),
             ),
         )
     }
@@ -200,6 +202,7 @@ internal class NowPlayingMonitor(
                         }
                     MediaCommand.Next -> controls.skipToNext()
                     MediaCommand.Previous -> controls.skipToPrevious()
+                    is MediaCommand.SeekTo -> controls.seekTo(command.positionMs)
                 }
             }
             // Some apps don't call back promptly after a command.

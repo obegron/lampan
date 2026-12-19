@@ -1,5 +1,6 @@
 package com.egron.lampan
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,9 +30,16 @@ object NowPlayingRepository {
 
     fun send(command: MediaCommand) {
         val sink = commandSink ?: return
-        // Flip the icon immediately; the next media-session callback corrects it.
-        if (command == MediaCommand.PlayPause) {
-            state.update { it?.copy(isPlaying = !it.isPlaying) }
+        // Reflect the command immediately; the next media-session callback corrects it.
+        val now = SystemClock.elapsedRealtime()
+        when (command) {
+            MediaCommand.PlayPause -> state.update {
+                it?.copy(isPlaying = !it.isPlaying, positionMs = it.positionAt(now), positionReadAtMs = now)
+            }
+            is MediaCommand.SeekTo -> state.update {
+                it?.copy(positionMs = command.positionMs, positionReadAtMs = now)
+            }
+            else -> Unit
         }
         sink(command)
     }

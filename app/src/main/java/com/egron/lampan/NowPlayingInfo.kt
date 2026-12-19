@@ -14,7 +14,26 @@ data class NowPlayingInfo(
     val canPlayPause: Boolean = false,
     val canSkipNext: Boolean = false,
     val canSkipPrevious: Boolean = false,
-)
+    val canSeek: Boolean = false,
+    /** `SystemClock.elapsedRealtime()` when [positionMs] was read, so the UI can advance it. */
+    val positionReadAtMs: Long = 0L,
+) {
+    /** The position now, advanced from [positionMs] while playing. */
+    fun positionAt(nowMs: Long): Long? {
+        val position = positionMs ?: return null
+        val advanced = if (isPlaying && positionReadAtMs > 0L) {
+            position + (nowMs - positionReadAtMs).coerceAtLeast(0L)
+        } else {
+            position
+        }
+        return durationMs?.let { advanced.coerceIn(0L, it) } ?: advanced.coerceAtLeast(0L)
+    }
+}
 
 /** A transport command sent back to the app that is playing. */
-enum class MediaCommand { PlayPause, Next, Previous }
+sealed interface MediaCommand {
+    data object PlayPause : MediaCommand
+    data object Next : MediaCommand
+    data object Previous : MediaCommand
+    data class SeekTo(val positionMs: Long) : MediaCommand
+}
