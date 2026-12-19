@@ -6,6 +6,8 @@
   opens it, showing the artwork, title and artist, speaker volume and Stop.
 - In the Now Playing build, control the app that is playing from Lampan:
   play/pause, next and previous, shown only when that app supports them.
+- Show the song's position and length, and drag to jump within the song when
+  the app that is playing allows seeking.
 - Tint the player background from the artwork, clamped so dark mode stays dark
   and light mode stays pale, whatever the cover's colours. Without artwork the
   Lampan logo is shown.

@@ -1,1 +1,1 @@
-New player view while streaming: artwork on a background tinted to match it (kept dark in dark mode), speaker volume and Stop. In the Now Playing build you can also play, pause and skip tracks in the app that is playing, right from Lampan.
+New player view while streaming: artwork on a background tinted to match it (kept dark in dark mode), speaker volume and Stop. In the Now Playing build you can also play, pause, skip and jump within songs in the app that is playing, right from Lampan.

@@ -9,7 +9,7 @@ Features include:
 * Multi-receiver streaming with manual synchronization adjustments
 * Per-speaker audio channel (stereo, left, right or mono) to play two speakers as a stereo pair
 * Song title, artist and artwork on AirPlay speakers and TVs (Now Playing build)
-* A player view while streaming, with artwork, play/pause and skip for the app that is playing (Now Playing build), volume and Stop
+* A player view while streaming, with artwork, play/pause, skip and seeking for the app that is playing (Now Playing build), volume and Stop
 * Background streaming and volume control
 * Secure local storage for successfully verified receiver access
 

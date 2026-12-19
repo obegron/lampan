@@ -37,8 +37,8 @@ compatible receivers such as Sony Bravia TVs.
 - **Now-playing information** (title, artist, artwork) on AirPlay 1 and AirPlay 2
   receivers in the Now Playing build.
 - **Player view** while streaming: artwork on a background tinted to match it
-  (kept dark in dark mode), play/pause and next/previous for the app that is
-  playing (Now Playing build), speaker volume, and Stop.
+  (kept dark in dark mode), play/pause, next/previous and a seek bar for the
+  app that is playing (Now Playing build), speaker volume, and Stop.
 - **Background playback and volume control** while using other apps or with the
   phone locked.
 
