@@ -36,6 +36,9 @@ compatible receivers such as Sony Bravia TVs.
   each speaker, so two speakers can form a stereo pair.
 - **Now-playing information** (title, artist, artwork) on AirPlay 1 and AirPlay 2
   receivers in the Now Playing build.
+- **Player view** while streaming: artwork on a background tinted to match it
+  (kept dark in dark mode), play/pause, next/previous and a seek bar for the
+  app that is playing (Now Playing build), speaker volume, and Stop.
 - **Background playback and volume control** while using other apps or with the
   phone locked.
 
@@ -72,7 +75,8 @@ GitHub releases provide two APKs:
   streaming implementation and does not declare Android Notification Access.
 - **`lampan-vX.Y.Z-nowPlaying.apk`** is the opt-in media variant. It can also send
   the active title, artist, progress, and available cover art to compatible
-  AirPlay 2 receivers. It declares a notification-listener service and requires
+  AirPlay 2 receivers, and show them with playback controls in Lampan's player
+  view. It declares a notification-listener service and requires
   the user to grant Notification Access from Lampan's settings screen.
 
 Both variants use the same application ID and signing key, so they update or

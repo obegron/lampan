@@ -36,8 +36,8 @@ android {
         applicationId = "com.egron.lampan"
         minSdk = 29
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.8.0"
+        versionCode = 35
+        versionName = "0.9.0"
         buildConfigField(
             "String",
             "SOURCE_REVISION_TIME_UTC",
@@ -123,6 +123,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.palette)
     implementation(libs.bouncycastle.prov)
 //    implementation('org.bouncycastle:bcprov-jdk15on:1.70')
     implementation("com.googlecode.plist:dd-plist:1.32.0")

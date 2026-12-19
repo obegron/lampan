@@ -724,6 +724,7 @@ class AudioCaptureService : Service() {
     private fun startNowPlayingMonitor() {
         nowPlayingMonitor?.close()
         nowPlayingMonitor = null
+        NowPlayingRepository.clear()
         if (!BuildConfig.NOW_PLAYING_ENABLED) return
         if (!PreferencesManager(this).isNowPlayingInformationEnabled()) return
         if (!isNowPlayingAccessEnabled(this)) return
@@ -731,9 +732,13 @@ class AudioCaptureService : Service() {
             context = this,
             onUpdate = { info ->
                 receiverSessionSnapshot().forEach { it.updateNowPlaying(info) }
+                NowPlayingRepository.publish(info)
             },
             onStatus = ::sendStatusBroadcast,
-        ).also(NowPlayingMonitor::start)
+        ).also { monitor ->
+            NowPlayingRepository.commandSink = monitor::send
+            monitor.start()
+        }
     }
 
     private fun sendReceiverStateBroadcast(error: String? = null, volumeRequestId: Long = 0) {
@@ -765,6 +770,7 @@ class AudioCaptureService : Service() {
     private fun stopCapture() {
         nowPlayingMonitor?.close()
         nowPlayingMonitor = null
+        NowPlayingRepository.clear()
         val capture = audioCapture
         val sessions = synchronized(receiverSessionLock) {
             captureStarted = false

@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -339,6 +340,8 @@ fun MainScreen(
         mutableStateOf(prefsManager.isDebugInformationEnabled())
     }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    val nowPlaying by NowPlayingRepository.info.collectAsState()
     var showManualEntry by rememberSaveable { mutableStateOf(initialIpAddress.isNotBlank() && initialDevice == null) }
     var showReceiverOptions by rememberSaveable { mutableStateOf(false) }
     var nowPlayingInformationEnabled by remember {
@@ -669,6 +672,7 @@ fun MainScreen(
                         savedAccessRevision++
                         errorMessage = error
                         isConnected = false
+                        showPlayer = false
                         statusLogs = statusLogs + "Error: $error"
                     }
                 } else if (intent?.action == "com.egron.lampan.STATUS") {
@@ -705,6 +709,9 @@ fun MainScreen(
                         AudioCaptureService.EXTRA_RECEIVER_ERROR,
                     )
                     isConnected = streamActive
+                    // Close the player only on the service's word: right after a
+                    // configuration change isConnected is briefly false.
+                    if (!streamActive) showPlayer = false
                     phoneMediaMuted = intent.getBooleanExtra(AudioCaptureService.EXTRA_PHONE_MEDIA_MUTED, false)
                     isConnecting = false
                     if (streamActive && active.isNotEmpty()) {
@@ -1137,6 +1144,63 @@ fun MainScreen(
         showSettings = false
     }
 
+    val streamingSpeakerNames = remember(selectedReceiverAddresses, knownDevices) {
+        val names = knownDevices.associate { preferredReceiverAddress(it) to it.name }
+        selectedReceiverAddresses.map { names[it] ?: it }.sorted()
+    }
+    // Sets one speaker's volume, or the group's when address is null.
+    val sendSpeakerVolume: (String?, Int) -> Long = { address, percent ->
+        val requestId = ++volumeRequestId
+        val intent = Intent(context, AudioCaptureService::class.java).apply {
+            action = "SET_VOLUME"
+            putExtra("VOLUME", percent / 100f)
+            putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
+            address?.let { putExtra(AudioCaptureService.EXTRA_VOLUME_RECEIVER, it) }
+        }
+        context.startService(intent)
+        requestId
+    }
+    val stopStreaming = {
+        stopService(context)
+        pendingReceiverAddresses = emptySet()
+        isConnected = false
+        showPlayer = false
+    }
+
+    // Hoisted so closing the player returns to the same scroll position.
+    val mainScrollState = rememberScrollState()
+
+    if (showPlayer) {
+        BackHandler { showPlayer = false }
+        NowPlayingScreen(
+            info = nowPlaying,
+            speakerNames = streamingSpeakerNames,
+            isDarkTheme = isDarkTheme,
+            volumePercent = (volume * 100).roundToInt(),
+            onVolumeChange = { percent ->
+                volume = percent / 100f
+                sendSpeakerVolume(null, percent)
+            },
+            onCommand = NowPlayingRepository::send,
+            onStop = stopStreaming,
+            onClose = { showPlayer = false },
+            speakerVolumes = {
+                SpeakerVolumeCard(
+                    groupPercent = (volume * 100).roundToInt(),
+                    levels = receiverVolumes,
+                    revision = volumeRevision,
+                    acknowledgement = volumeAcknowledgement,
+                    names = receiverVolumes.keys.associateWith { address ->
+                        prefsManager.getAirPlayCapabilities(address)?.name ?: address
+                    },
+                    onChange = sendSpeakerVolume,
+                    startExpanded = true,
+                )
+            },
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1191,7 +1255,7 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(mainScrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
             HeaderCard(
@@ -1201,6 +1265,15 @@ fun MainScreen(
                 currentSsid = currentSsid,
                 onOpenSettings = { showSettings = true },
             )
+
+            if (isConnected) {
+                NowPlayingBar(
+                    info = nowPlaying,
+                    speakerNames = streamingSpeakerNames,
+                    onOpen = { showPlayer = true },
+                    onCommand = NowPlayingRepository::send,
+                )
+            }
 
             SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Find a speaker" else "Choose speakers") {
                 if (knownDevices.isNotEmpty() && !isAddingDevice) {
@@ -1834,16 +1907,14 @@ fun MainScreen(
 
                 if (isConnected) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            stopService(context)
-                            pendingReceiverAddresses = emptySet()
-                            isConnected = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary
-                        )
+                    // Same outlined error style as Stop in the player.
+                    OutlinedButton(
+                        onClick = stopStreaming,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                     ) {
                         Text("Stop streaming")
                     }
@@ -1926,17 +1997,7 @@ fun MainScreen(
                     names = receiverVolumes.keys.associateWith { address ->
                         prefsManager.getAirPlayCapabilities(address)?.name ?: address
                     },
-                    onChange = { address, percent ->
-                        val requestId = ++volumeRequestId
-                        val intent = Intent(context, AudioCaptureService::class.java).apply {
-                            action = "SET_VOLUME"
-                            putExtra("VOLUME", percent / 100f)
-                            putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
-                            address?.let { putExtra(AudioCaptureService.EXTRA_VOLUME_RECEIVER, it) }
-                        }
-                        context.startService(intent)
-                        requestId
-                    },
+                    onChange = sendSpeakerVolume,
                 )
             }
 

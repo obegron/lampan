@@ -47,6 +47,7 @@ internal class NowPlayingMonitor(
     private var lastArtworkKey: String? = null
     private var lastArtwork: ByteArray? = null
     private var lastPublishedIdentity: String? = null
+    @Volatile private var currentController: MediaController? = null
     @Volatile private var closed = false
 
     private val controllerCallback = object : MediaController.Callback() {
@@ -116,6 +117,7 @@ internal class NowPlayingMonitor(
 
     private fun publishCurrent() {
         val controller = selectController(controllers)
+        currentController = controller
         if (controller == null) {
             if (lastPublishedIdentity != null) {
                 lastPublishedIdentity = null
@@ -144,6 +146,7 @@ internal class NowPlayingMonitor(
         val state = controller.playbackState
         val position = state?.currentPositionMs()
         val playing = state?.state in PLAYING_STATES
+        val actions = state?.actions ?: 0L
         val artworkKey = artworkKey(controller.packageName, title, album, metadata)
         val artwork = if (artworkKey == lastArtworkKey) {
             lastArtwork
@@ -174,8 +177,37 @@ internal class NowPlayingMonitor(
                 durationMs = duration,
                 isPlaying = playing,
                 artworkJpeg = artwork,
+                canPlayPause = actions and PLAY_PAUSE_ACTIONS != 0L,
+                canSkipNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
+                canSkipPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
+                canSeek = duration != null && actions and PlaybackState.ACTION_SEEK_TO != 0L,
+                positionReadAtMs = SystemClock.elapsedRealtime(),
             ),
         )
+    }
+
+    /** Sends a transport command to the app whose track is being shown. */
+    fun send(command: MediaCommand) {
+        mainHandler.post {
+            if (closed) return@post
+            val controller = currentController ?: return@post
+            val controls = controller.transportControls
+            runCatching {
+                when (command) {
+                    MediaCommand.PlayPause ->
+                        if (controller.playbackState?.state in PLAYING_STATES) {
+                            controls.pause()
+                        } else {
+                            controls.play()
+                        }
+                    MediaCommand.Next -> controls.skipToNext()
+                    MediaCommand.Previous -> controls.skipToPrevious()
+                    is MediaCommand.SeekTo -> controls.seekTo(command.positionMs)
+                }
+            }
+            // Some apps don't call back promptly after a command.
+            schedulePublish()
+        }
     }
 
     private fun selectController(active: List<MediaController>): MediaController? =
@@ -227,6 +259,7 @@ internal class NowPlayingMonitor(
 
     override fun close() {
         closed = true
+        currentController = null
         ticker?.cancel()
         ticker = null
         mainHandler.post {
@@ -293,6 +326,8 @@ internal class NowPlayingMonitor(
             PlaybackState.STATE_BUFFERING,
             PlaybackState.STATE_CONNECTING,
         )
+        const val PLAY_PAUSE_ACTIONS = PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE
         const val PROGRESS_REFRESH_MS = 5_000L
         const val ARTWORK_MAX_DIMENSION = 600
         const val ARTWORK_MAX_BYTES = 1_048_576

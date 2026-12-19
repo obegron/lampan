@@ -47,8 +47,9 @@ internal fun SpeakerVolumeCard(
     acknowledgement: Long,
     names: Map<String, String>,
     onChange: (String?, Int) -> Long,
+    startExpanded: Boolean = false,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(startExpanded) }
     Surface(
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
