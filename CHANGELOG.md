@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.9.0
+
+- Add a player view while streaming. A "Now playing" bar on the main screen
+  opens it, showing the artwork, title and artist, speaker volume and Stop.
+- In the Now Playing build, control the app that is playing from Lampan:
+  play/pause, next and previous, shown only when that app supports them.
+- Tint the player background from the artwork, clamped so dark mode stays dark
+  and light mode stays pale, whatever the cover's colours. Without artwork the
+  Lampan logo is shown.
+- The player fits landscape and large text, and stays open across rotation.
+
 ## v0.8.0
 
 - Pair with TVs that show a code on screen. "Show code on speaker or TV" now
