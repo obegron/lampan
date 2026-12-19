@@ -90,6 +90,28 @@ class NowPlayingScreenTest {
         compose.onNodeWithTag("seek_bar").assertDoesNotExist()
     }
 
+    @Test fun speakerChipOpensPerSpeakerVolumesWithSeveralSpeakers() {
+        compose.setContent {
+            LampanTheme(darkTheme = true) {
+                NowPlayingScreen(
+                    info = track, speakerNames = listOf("Kitchen", "Living room"), isDarkTheme = true,
+                    volumePercent = 40, onVolumeChange = {}, onCommand = {},
+                    onStop = {}, onClose = {},
+                    speakerVolumes = { androidx.compose.material3.Text("Per-speaker volumes") },
+                )
+            }
+        }
+        compose.onNodeWithText("Per-speaker volumes").assertDoesNotExist()
+        compose.onNodeWithTag("speaker_chip").performClick()
+        compose.onNodeWithText("Per-speaker volumes").assertIsDisplayed()
+    }
+
+    @Test fun singleSpeakerChipIsNotAButton() {
+        show(track)
+        compose.onNodeWithTag("speaker_chip").assertDoesNotExist()
+        compose.onNodeWithText("Kitchen").assertIsDisplayed()
+    }
+
     @Test fun unsupportedControlsAreHidden() {
         show(track.copy(canPlayPause = false, canSkipNext = false, canSkipPrevious = false))
         compose.onNodeWithTag("play_pause").assertDoesNotExist()

@@ -1148,6 +1148,18 @@ fun MainScreen(
         val names = knownDevices.associate { preferredReceiverAddress(it) to it.name }
         selectedReceiverAddresses.map { names[it] ?: it }.sorted()
     }
+    // Sets one speaker's volume, or the group's when address is null.
+    val sendSpeakerVolume: (String?, Int) -> Long = { address, percent ->
+        val requestId = ++volumeRequestId
+        val intent = Intent(context, AudioCaptureService::class.java).apply {
+            action = "SET_VOLUME"
+            putExtra("VOLUME", percent / 100f)
+            putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
+            address?.let { putExtra(AudioCaptureService.EXTRA_VOLUME_RECEIVER, it) }
+        }
+        context.startService(intent)
+        requestId
+    }
     val stopStreaming = {
         stopService(context)
         pendingReceiverAddresses = emptySet()
@@ -1167,18 +1179,24 @@ fun MainScreen(
             volumePercent = (volume * 100).roundToInt(),
             onVolumeChange = { percent ->
                 volume = percent / 100f
-                val requestId = ++volumeRequestId
-                context.startService(
-                    Intent(context, AudioCaptureService::class.java).apply {
-                        action = "SET_VOLUME"
-                        putExtra("VOLUME", percent / 100f)
-                        putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
-                    },
-                )
+                sendSpeakerVolume(null, percent)
             },
             onCommand = NowPlayingRepository::send,
             onStop = stopStreaming,
             onClose = { showPlayer = false },
+            speakerVolumes = {
+                SpeakerVolumeCard(
+                    groupPercent = (volume * 100).roundToInt(),
+                    levels = receiverVolumes,
+                    revision = volumeRevision,
+                    acknowledgement = volumeAcknowledgement,
+                    names = receiverVolumes.keys.associateWith { address ->
+                        prefsManager.getAirPlayCapabilities(address)?.name ?: address
+                    },
+                    onChange = sendSpeakerVolume,
+                    startExpanded = true,
+                )
+            },
         )
         return
     }
@@ -1889,12 +1907,14 @@ fun MainScreen(
 
                 if (isConnected) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(
+                    // Same outlined error style as Stop in the player.
+                    OutlinedButton(
                         onClick = stopStreaming,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary
-                        )
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                     ) {
                         Text("Stop streaming")
                     }
@@ -1977,17 +1997,7 @@ fun MainScreen(
                     names = receiverVolumes.keys.associateWith { address ->
                         prefsManager.getAirPlayCapabilities(address)?.name ?: address
                     },
-                    onChange = { address, percent ->
-                        val requestId = ++volumeRequestId
-                        val intent = Intent(context, AudioCaptureService::class.java).apply {
-                            action = "SET_VOLUME"
-                            putExtra("VOLUME", percent / 100f)
-                            putExtra(AudioCaptureService.EXTRA_VOLUME_REQUEST_ID, requestId)
-                            address?.let { putExtra(AudioCaptureService.EXTRA_VOLUME_RECEIVER, it) }
-                        }
-                        context.startService(intent)
-                        requestId
-                    },
+                    onChange = sendSpeakerVolume,
                 )
             }
 

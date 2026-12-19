@@ -4,6 +4,7 @@
 
 - Add a player view while streaming. A "Now playing" bar on the main screen
   opens it, showing the artwork, title and artist, speaker volume and Stop.
+  With several speakers, tap the speaker names to set each one's volume.
 - In the Now Playing build, control the app that is playing from Lampan:
   play/pause, next and previous, shown only when that app supports them.
 - Show the song's position and length, and drag to jump within the song when
@@ -12,6 +13,9 @@
   and light mode stays pale, whatever the cover's colours. Without artwork the
   Lampan logo is shown.
 - The player fits landscape and large text, and stays open across rotation.
+- Ignore a second play/pause tap within 1.5 seconds, since speakers keep
+  playing briefly after a pause.
+- The Stop streaming button on the main screen now matches the player's.
 
 ## v0.8.0
 

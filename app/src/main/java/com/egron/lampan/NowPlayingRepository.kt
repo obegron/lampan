@@ -16,6 +16,11 @@ object NowPlayingRepository {
     private val state = MutableStateFlow<NowPlayingInfo?>(null)
     val info: StateFlow<NowPlayingInfo?> = state.asStateFlow()
 
+    // AirPlay keeps playing ~2 s after a pause, which invites a second tap that
+    // would undo the first. Ignore play/pause repeats within this window.
+    private const val PLAY_PAUSE_REPEAT_MS = 1_500L
+    @Volatile private var lastPlayPauseAt = 0L
+
     @Volatile
     var commandSink: ((MediaCommand) -> Unit)? = null
 
@@ -32,6 +37,10 @@ object NowPlayingRepository {
         val sink = commandSink ?: return
         // Reflect the command immediately; the next media-session callback corrects it.
         val now = SystemClock.elapsedRealtime()
+        if (command == MediaCommand.PlayPause) {
+            if (lastPlayPauseAt != 0L && now - lastPlayPauseAt < PLAY_PAUSE_REPEAT_MS) return
+            lastPlayPauseAt = now
+        }
         when (command) {
             MediaCommand.PlayPause -> state.update {
                 it?.copy(isPlaying = !it.isPlaying, positionMs = it.positionAt(now), positionReadAtMs = now)

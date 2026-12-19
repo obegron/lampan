@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -64,6 +67,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +110,8 @@ internal fun NowPlayingBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("now_playing_bar")
-            .semantics { contentDescription = "Open player" },
+            // Keep the track text readable to TalkBack; only name the action.
+            .semantics { onClick(label = "Open player") { onOpen(); true } },
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
@@ -122,7 +127,7 @@ internal fun NowPlayingBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = track?.subtitle()?.ifBlank { null } ?: "Tap for the player view",
+                    text = track?.subtitle()?.ifBlank { null } ?: "Volume and stop",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -156,8 +161,16 @@ internal fun NowPlayingScreen(
     onStop: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    speakerVolumes: (@Composable () -> Unit)? = null,
 ) {
     val artwork by rememberArtwork(info?.artworkJpeg)
+    var showSpeakerVolumes by remember { mutableStateOf(false) }
+    // Per-speaker volume only adds something when there is more than one speaker.
+    val openSpeakerVolumes = if (speakerVolumes != null && speakerNames.size > 1) {
+        { showSpeakerVolumes = true }
+    } else {
+        null
+    }
     val colors = MaterialTheme.colorScheme
     val brandTint = ArtworkTint.from(colors.primary.toArgb(), isDarkTheme)
     val tintArgb = artwork.seedArgb?.let { ArtworkTint.from(it, isDarkTheme) } ?: brandTint
@@ -202,13 +215,15 @@ internal fun NowPlayingScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     ) {
-                        PlayerTopBar(speakerNames, onClose, onStop = onStop)
+                        PlayerTopBar(speakerNames, onClose, onStop, openSpeakerVolumes)
                         PlayerDetails(track, speakerNames, volumePercent, onVolumeChange, onCommand, compact = true)
                     }
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    PlayerTopBar(speakerNames, onClose)
+                    // Stop sits in the top bar, away from the thumb's resting place,
+                    // and the space it used goes to the artwork.
+                    PlayerTopBar(speakerNames, onClose, onStop, openSpeakerVolumes)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -218,13 +233,30 @@ internal fun NowPlayingScreen(
                     ) {
                         ArtworkPanel(artwork.image)
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         PlayerDetails(track, speakerNames, volumePercent, onVolumeChange, onCommand)
-                        Spacer(modifier = Modifier.heightIn(min = 4.dp))
-                        StopButton(onStop)
                     }
                 }
             }
+        }
+    }
+    if (showSpeakerVolumes && speakerVolumes != null) {
+        SpeakerVolumeSheet(onDismiss = { showSpeakerVolumes = false }, content = speakerVolumes)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeakerVolumeSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            content()
         }
     }
 }
@@ -233,7 +265,8 @@ internal fun NowPlayingScreen(
 private fun PlayerTopBar(
     speakerNames: List<String>,
     onClose: () -> Unit,
-    onStop: (() -> Unit)? = null,
+    onStop: () -> Unit,
+    onOpenSpeakerVolumes: (() -> Unit)?,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -243,34 +276,67 @@ private fun PlayerTopBar(
             Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Close player")
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+        SpeakerChip(speakerNames, onOpenSpeakerVolumes)
+        }
+        Spacer(modifier = Modifier.size(8.dp))
+        StopButton(onStop)
+    }
+}
+
+/** Names the speakers; opens per-speaker volume when there are several. */
+@Composable
+private fun SpeakerChip(speakerNames: List<String>, onOpen: (() -> Unit)?) {
+    val shape = RoundedCornerShape(50)
+    val color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 40.dp)
+                .padding(start = 14.dp, end = if (onOpen != null) 8.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                // Beside the compact Stop there is only room for the speaker names.
-                text = if (onStop != null) {
-                    speakerSummary(speakerNames)
-                } else {
-                    "Playing on ${speakerSummary(speakerNames)}"
-                },
+                text = speakerSummary(speakerNames),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (onOpen != null) {
+                Icon(
+                    painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 2.dp).size(20.dp),
+                )
+            }
         }
-        }
-        if (onStop != null) {
-            Spacer(modifier = Modifier.size(8.dp))
-            StopButton(onStop, compact = true)
-        }
+    }
+    if (onOpen != null) {
+        Surface(
+            onClick = onOpen,
+            shape = shape,
+            color = color,
+            modifier = Modifier
+                .testTag("speaker_chip")
+                .semantics { onClick(label = "Speaker volumes") { onOpen(); true } },
+            content = content,
+        )
+    } else {
+        Surface(shape = shape, color = color, content = content)
     }
 }
 
 @Composable
 private fun ArtworkPanel(image: ImageBitmap?) {
+    // A thumbnail-sized hero (very large text, short screens) is clutter, not a hero.
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        if (maxHeight >= 96.dp) ArtworkCrossfade(image)
+    }
+}
+
+@Composable
+private fun ArtworkCrossfade(image: ImageBitmap?) {
     Crossfade(targetState = image, animationSpec = tween(400), label = "artwork") { current ->
         Box(
             modifier = Modifier
@@ -326,7 +392,7 @@ private fun ColumnScope.PlayerDetails(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = if (compact) 1 else 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -355,7 +421,10 @@ private fun PositionRow(track: NowPlayingInfo, onCommand: (MediaCommand) -> Unit
     }
     var dragging by remember(track.title) { mutableStateOf<Float?>(null) }
     val shown = dragging?.toLong() ?: track.positionAt(now) ?: 0L
-    val timeLabel = "${formatTrackTime(shown)} of ${formatTrackTime(duration)}"
+    // While playing, describe the position in 10-second steps so TalkBack
+    // doesn't re-read it every half second; dragging reports it exactly.
+    val spokenPosition = if (dragging != null) shown else shown / 10_000 * 10_000
+    val timeLabel = "${formatTrackTime(spokenPosition)} of ${formatTrackTime(duration)}"
     Column(modifier = Modifier.fillMaxWidth()) {
         if (track.canSeek) {
             Slider(
@@ -489,10 +558,11 @@ private fun VolumeRow(volumePercent: Int, onVolumeChange: (Int) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            "Volume",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Icon(
+            painterResource(R.drawable.ic_volume),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
         Slider(
             value = value,
@@ -506,33 +576,36 @@ private fun VolumeRow(volumePercent: Int, onVolumeChange: (Int) -> Unit) {
                 dragging = null
             },
             valueRange = 0f..100f,
-            // Same look as the speaker volume sliders on the main screen.
-            track = { FlatTrack(it) },
+            // Lighter than the main screen's sliders, still thicker than the seek bar.
+            track = { FlatTrack(it, Modifier.height(10.dp)) },
             modifier = Modifier
                 .weight(1f)
-                .semantics { contentDescription = "Speaker volume" },
+                .testTag("player_volume")
+                .semantics { contentDescription = "Volume, all speakers" },
         )
         Text(
             "${value.roundToInt()}%",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 40.dp),
         )
     }
 }
 
 @Composable
-private fun StopButton(onStop: () -> Unit, compact: Boolean = false) {
+private fun StopButton(onStop: () -> Unit) {
     OutlinedButton(
         onClick = onStop,
-        modifier = (if (compact) Modifier else Modifier.fillMaxWidth())
-            .heightIn(min = if (compact) 40.dp else 52.dp)
+        modifier = Modifier
+            .heightIn(min = 40.dp)
             .testTag("player_stop")
             .semantics { contentDescription = "Stop streaming" },
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
     ) {
-        // The compact button sits in the landscape top bar, where width is short.
-        Text(if (compact) "Stop" else "Stop streaming")
+        // The top bar is short of width; TalkBack still hears "Stop streaming".
+        Text("Stop")
     }
 }
 
