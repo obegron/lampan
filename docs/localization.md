@@ -32,6 +32,12 @@ The implementation branch is based on `acd0e44b08963655e9d54a2e22ac54f26b978df2`
 * The translation checker passes all ten languages (262/262 each); it checks advertised locales, missing/extra resource keys, positional placeholder signatures, nonblank entries, plural defaults and store metadata lengths. Android SDK 37 AAPT2 resource compilation and static Kotlin resource-reference coverage checks passed. There are no missing local string/plural references.
 * The full Gradle build, Kotlin compile, lint, unit/instrumentation tests and real-device/pseudolocale visual checks are outstanding. The Android SDK could be downloaded, but the Gradle wrapper's JVM download failed with Network is unreachable / connection refused in the cloud. No emulator or AirPlay receiver was available. A pull-request/workflow-dispatch CI definition is included to run resource validation, both builds, both unit test sets and lint. No remote branch or PR was created because the GitHub integration returned read-only HTTP 403. No version bump, publish, merge or signing change was made.
 
+### Local verification on 2026-12-31
+
+The Standard and Now Playing debug builds passed. AAPT2 confirmed all 262 keys in English and the ten translations in each APK. Each variant passed 111 unit tests and skipped nine opt-in receiver tests. Lint reported zero errors, with 47 warnings for Standard and 44 for Now Playing. Lint flags the Indonesian resource qualifier `in` against the locale tag `id`. Both APKs contain the Indonesian resources. Verify language selection on a device.
+
+The existing `MuteCaptureSpikeTest` references three missing classes. Both instrumentation APKs compiled with that test excluded through a temporary Gradle script. The API 34 emulator stayed offline with software emulation and this machine lacks KVM. Device tests, visual checks, Android 10–12 persistence and audio continuity during language changes remain unverified.
+
 ### Apply and verify from a local checkout
 
 Save the attached `lampan-i18n.patch` somewhere outside the repository. Start from the exact base SHA above, or carefully rebase the patch onto a later main after checking local changes.
