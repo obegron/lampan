@@ -2,6 +2,7 @@ Lampan menangkap audio yang sedang diputar oleh aplikasi Android dan langsung me
 
 Fitur:
 
+* Bahasa Inggris dan sepuluh bahasa lain yang bisa dipilih di Setelan
 * Dukungan AirPlay 1 untuk speaker seperti IKEA Symfonisk dan Sonos
 * Dukungan AirPlay 2 bawaan dengan enkripsi untuk penerima yang kompatibel, seperti TV Sony Bravia, dengan proses pemasangan menggunakan kata sandi atau kode yang ditampilkan di TV
 * Deteksi penerima secara otomatis serta penyimpanan informasi kemampuan perangkat

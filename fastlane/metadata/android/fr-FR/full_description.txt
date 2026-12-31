@@ -2,6 +2,7 @@ Lampan capture le son en cours de lecture dans les applications Android et le di
 
 Fonctionnalités :
 
+* Anglais et dix traductions, avec choix de la langue dans les paramètres
 * Prise en charge d’AirPlay 1 pour des enceintes comme IKEA Symfonisk et Sonos
 * AirPlay 2 natif et chiffré pour les récepteurs compatibles, comme les téléviseurs Sony Bravia ; association par mot de passe ou par code affiché sur le téléviseur
 * Détection automatique des récepteurs et mémorisation des fonctionnalités de chaque appareil

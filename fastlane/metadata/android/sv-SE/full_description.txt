@@ -2,6 +2,7 @@ Lampan fångar upp ljud som spelas upp i Android-appar och strömmar det direkt 
 
 Funktioner:
 
+* Engelska och tio andra språk som du kan välja i inställningarna
 * Stöd för AirPlay 1 för högtalare som IKEA Symfonisk och Sonos
 * Inbyggt stöd för krypterad AirPlay 2 med kompatibla mottagare, till exempel Sony Bravia-tv; parkoppling med lösenord eller en kod som visas på tv:n
 * Automatisk upptäckt av mottagare och sparad information om enheternas funktioner

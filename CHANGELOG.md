@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.1
+
+- Lampan now follows your phone's language preferences. Open Settings → Language
+  to choose a language for Lampan or return to System default.
+- In addition to English, both builds now support German, Spanish, French,
+  Hindi, Indonesian, Japanese, Brazilian Portuguese, Russian, Swedish and
+  Simplified Chinese.
+- Fix a bug that hid saved speakers when you reopened Lampan after deselecting
+  the last speaker.
+
 ## v0.9.0
 
 - Add a player view while streaming. A "Now playing" bar on the main screen

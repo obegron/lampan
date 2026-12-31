@@ -2,6 +2,7 @@ Lampan erfasst die Audiowiedergabe von Android-Apps und überträgt sie direkt a
 
 Funktionen:
 
+* Englisch und zehn Übersetzungen, mit Sprachauswahl in den Einstellungen
 * Unterstützung für AirPlay 1 bei Lautsprechern wie IKEA Symfonisk und Sonos
 * Native, verschlüsselte AirPlay-2-Verbindung mit kompatiblen Empfängern wie Sony-Bravia-Fernsehern; Kopplung per Passwort oder per Code auf dem Fernseher
 * Automatische Empfängersuche und Speicherung der unterstützten Gerätefunktionen

@@ -2,6 +2,7 @@ Lampan captura el audio que reproducen las aplicaciones de Android y lo transmit
 
 Funciones:
 
+* Inglés y diez traducciones, con selección de idioma en Ajustes
 * Compatibilidad con AirPlay 1 para altavoces como IKEA Symfonisk y Sonos
 * AirPlay 2 nativo con cifrado para receptores compatibles, como televisores Sony Bravia; enlace mediante contraseña o código mostrado en el televisor
 * Detección automática de receptores y almacenamiento de las funciones compatibles de cada dispositivo

@@ -22,6 +22,8 @@ compatible receivers such as Sony Bravia TVs.
 
 ## Highlights
 
+- **Language settings** in both builds. Lampan follows your phone's language
+  preferences by default. Choose a language under **Settings → Language**.
 - **System-wide playback capture** for apps that allow Android audio capture.
 - **AirPlay 1** support, tested with IKEA Symfonisk/Sonos receivers.
 - **Native AirPlay 2** pairing (password or on-screen code) and encrypted realtime ALAC audio, tested with a
@@ -49,9 +51,10 @@ compatible receivers such as Sony Bravia TVs.
 1. Or download the APK from the [latest GitHub release](https://github.com/obegron/lampan/releases/latest).
 2. Install it on a phone running Android 10 or newer.
 3. Put the phone and AirPlay receiver on the same Wi-Fi network.
-4. Open Lampan, tap **Scan**, and select the receiver. You can also enter its IP
-   address and port manually.
-5. Tap **Stream** and approve Android's audio-capture prompt.
+4. Open Lampan and select a saved speaker, or tap **Find speakers** to discover
+   one. If you already have saved speakers, tap **Add speaker** first. You can
+   also enter an IP address and port manually.
+5. Tap **Start streaming** and approve Android's audio-capture prompt.
 6. Start playback in another app.
 
 For password-protected AirPlay 2 receivers, enter the receiver password when

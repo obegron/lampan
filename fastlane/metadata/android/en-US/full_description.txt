@@ -3,6 +3,7 @@ AirPlay receivers on your local network.
 
 Features include:
 
+* English and ten translations, with a language choice in Settings
 * AirPlay 1 support for speakers such as IKEA Symfonisk and Sonos
 * Native encrypted AirPlay 2 for compatible receivers such as Sony Bravia TVs, pairing with a password or a code shown on the TV
 * Automatic receiver discovery and remembered device capabilities
