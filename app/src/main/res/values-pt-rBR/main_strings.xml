@@ -142,18 +142,22 @@
     <string name="main_selected_channel">%1$s, %2$s</string>
     <plurals name="main_add_hidden">
         <item quantity="one">Selecione as caixas de som que deseja adicionar. %1$d caixa de som que já está na lista não é exibida.</item>
+        <item quantity="many">Selecione as caixas de som que deseja adicionar. %1$d de caixas de som que já estão na lista não são exibidas.</item>
         <item quantity="other">Selecione as caixas de som que deseja adicionar. %1$d caixas de som que já estão na lista não são exibidas.</item>
     </plurals>
     <plurals name="main_add_count">
         <item quantity="one">Adicionar %1$d caixa de som</item>
+        <item quantity="many">Adicionar %1$d de caixas de som</item>
         <item quantity="other">Adicionar %1$d caixas de som</item>
     </plurals>
     <plurals name="main_play_count">
         <item quantity="one">Reproduzir em %1$d caixa de som</item>
+        <item quantity="many">Reproduzir em %1$d de caixas de som juntas</item>
         <item quantity="other">Reproduzir em %1$d caixas de som juntas</item>
     </plurals>
     <plurals name="main_stream_count">
         <item quantity="one">Transmitir para %1$d caixa de som</item>
+        <item quantity="many">Transmitir para %1$d de caixas de som</item>
         <item quantity="other">Transmitir para %1$d caixas de som</item>
     </plurals>
     <string name="main_receiver_address_protocol">%1$s · %2$s</string>

@@ -113,6 +113,7 @@
     <string name="service_volume_failed">No se pudo cambiar el volumen de %1$s</string>
     <plurals name="player_more_speakers">
         <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="many">%1$s y %2$d más</item>
         <item quantity="other">%1$s y %2$d más</item>
     </plurals>
 </resources>

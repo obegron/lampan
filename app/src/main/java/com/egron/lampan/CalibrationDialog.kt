@@ -5,6 +5,7 @@ import android.content.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -23,6 +24,7 @@ internal fun CalibrationDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val token = remember { UUID.randomUUID().toString() }
@@ -62,7 +64,7 @@ internal fun CalibrationDialog(
             ready = true
         } catch (failure: Exception) {
             if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-            error = failure.message ?: context.getString(R.string.calibration_start_failed)
+            error = failure.message ?: resources.getString(R.string.calibration_start_failed)
         } finally { busy = false }
     }
     LaunchedEffect(token) {
@@ -111,12 +113,12 @@ internal fun CalibrationDialog(
                                 } else index++
                             } else {
                                 check(abs(residual - measured.getValue(receiver.key)) <= 15.0) {
-                                    context.getString(R.string.calibration_changed)
+                                    resources.getString(R.string.calibration_changed)
                                 }
                                 verification[receiver.key] = residual + profile.delaysMs.getValue(receiver.key)
                                 if (index == receivers.lastIndex) {
                                     check(verification.values.max() - verification.values.min() <= 15.0) {
-                                        context.getString(R.string.calibration_inconsistent)
+                                        resources.getString(R.string.calibration_inconsistent)
                                     }
                                     verified = true
                                 } else index++
@@ -124,7 +126,7 @@ internal fun CalibrationDialog(
                         }
                     } catch (failure: Exception) {
                         if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                        error = failure.message ?: context.getString(R.string.calibration_measure_failed)
+                        error = failure.message ?: resources.getString(R.string.calibration_measure_failed)
                     } finally { busy = false }
                 }
             }) { Text(if (verified) stringResource(R.string.calibration_save) else stringResource(R.string.calibration_near)) }

@@ -142,18 +142,22 @@
     <string name="main_selected_channel">%1$s, %2$s</string>
     <plurals name="main_add_hidden">
         <item quantity="one">Sélectionnez les enceintes à ajouter. %1$d enceinte déjà présente dans votre liste est masquée.</item>
+        <item quantity="many">Sélectionnez les enceintes à ajouter. %1$d d’enceintes déjà présentes dans votre liste sont masquées.</item>
         <item quantity="other">Sélectionnez les enceintes à ajouter. %1$d enceintes déjà présentes dans votre liste sont masquées.</item>
     </plurals>
     <plurals name="main_add_count">
         <item quantity="one">Ajouter %1$d enceinte</item>
+        <item quantity="many">Ajouter %1$d d’enceintes</item>
         <item quantity="other">Ajouter %1$d enceintes</item>
     </plurals>
     <plurals name="main_play_count">
         <item quantity="one">Diffuser sur %1$d enceinte</item>
+        <item quantity="many">Diffuser sur %1$d d’enceintes ensemble</item>
         <item quantity="other">Diffuser sur %1$d enceintes ensemble</item>
     </plurals>
     <plurals name="main_stream_count">
         <item quantity="one">Diffuser vers %1$d enceinte</item>
+        <item quantity="many">Diffuser vers %1$d d’enceintes</item>
         <item quantity="other">Diffuser vers %1$d enceintes</item>
     </plurals>
     <string name="main_receiver_address_protocol">%1$s · %2$s</string>

@@ -142,18 +142,22 @@
     <string name="main_selected_channel">%1$s, %2$s</string>
     <plurals name="main_add_hidden">
         <item quantity="one">Selecciona los altavoces que quieras añadir. No se muestra %1$d altavoz que ya está en tu lista.</item>
+        <item quantity="many">Selecciona los altavoces que quieras añadir. No se muestran %1$d de altavoces que ya están en tu lista.</item>
         <item quantity="other">Selecciona los altavoces que quieras añadir. No se muestran %1$d altavoces que ya están en tu lista.</item>
     </plurals>
     <plurals name="main_add_count">
         <item quantity="one">Añadir %1$d altavoz</item>
+        <item quantity="many">Añadir %1$d de altavoces</item>
         <item quantity="other">Añadir %1$d altavoces</item>
     </plurals>
     <plurals name="main_play_count">
         <item quantity="one">Reproducir en %1$d altavoz</item>
+        <item quantity="many">Reproducir en %1$d de altavoces a la vez</item>
         <item quantity="other">Reproducir en %1$d altavoces a la vez</item>
     </plurals>
     <plurals name="main_stream_count">
         <item quantity="one">Transmitir a %1$d altavoz</item>
+        <item quantity="many">Transmitir a %1$d de altavoces</item>
         <item quantity="other">Transmitir a %1$d altavoces</item>
     </plurals>
     <string name="main_receiver_address_protocol">%1$s · %2$s</string>

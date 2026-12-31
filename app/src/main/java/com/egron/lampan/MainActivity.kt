@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -246,6 +247,7 @@ fun MainScreen(
     onToggleTheme: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val prefsManager = remember { PreferencesManager(context) }
     val airPlay2CredentialStore = remember { AirPlay2CredentialStore(context) }
     val uiScope = rememberCoroutineScope()
@@ -423,7 +425,7 @@ fun MainScreen(
             when {
                 address in selectedReceiverAddresses -> Unit
                 missingAccess -> errorMessage =
-                    context.getString(R.string.main_connect_alone_live, first.name)
+                    resources.getString(R.string.main_connect_alone_live, first.name)
                 pendingReceiverAddresses.isEmpty() -> {
                     pendingReceiverAddresses = setOf(address)
                     addReceiverToStream(context, address)
@@ -456,7 +458,7 @@ fun MainScreen(
                     AirPlay2Client(host, port, appendLog).startCodePairing()
                 }
             } catch (error: Exception) {
-                errorMessage = context.getString(R.string.main_couldn_t_ask_the_receiver_for_a_code)
+                errorMessage = resources.getString(R.string.main_couldn_t_ask_the_receiver_for_a_code)
                 appendLog("[AP2] Code request failed: ${error.message}")
             } finally {
                 isConnecting = false
@@ -489,7 +491,7 @@ fun MainScreen(
                 codePairing = null
                 codeRejected = true
             } catch (error: Exception) {
-                errorMessage = context.getString(R.string.main_pairing_failed, codePairingName)
+                errorMessage = resources.getString(R.string.main_pairing_failed, codePairingName)
                 appendLog("[AP2] Code pairing failed: ${error.message}")
                 closeCodePairing()
             } finally {
@@ -1057,7 +1059,7 @@ fun MainScreen(
             isConnecting = false
         } else {
             isConnecting = false
-            Toast.makeText(context, context.getString(R.string.main_mediaprojection_denied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.main_mediaprojection_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1073,7 +1075,7 @@ fun MainScreen(
             isConnecting = false
             Toast.makeText(
                 context,
-                context.getString(R.string.main_playback_capture_permission_is_required_by_android),
+                resources.getString(R.string.main_playback_capture_permission_is_required_by_android),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1085,7 +1087,7 @@ fun MainScreen(
         if (isGranted) {
             isScanning = true
         } else {
-            Toast.makeText(context, context.getString(R.string.main_nearby_devices_permission_required), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.main_nearby_devices_permission_required), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1353,7 +1355,7 @@ fun MainScreen(
                                                 passwordDraft.isNullOrEmpty()
                                             when {
                                                 missingAccess -> errorMessage =
-                                                    context.getString(R.string.main_connect_alone_live, device.name)
+                                                    resources.getString(R.string.main_connect_alone_live, device.name)
                                                 pendingReceiverAddresses.isEmpty() -> {
                                                     pendingReceiverAddresses = setOf(deviceAddress)
                                                     addReceiverToStream(
@@ -1791,7 +1793,7 @@ fun MainScreen(
                         OutlinedButton(
                             onClick = {
                                 if (parseIpAndPort(ipAddress).first.isEmpty()) {
-                                    errorMessage = context.getString(R.string.main_enter_a_receiver_ip_address_first)
+                                    errorMessage = resources.getString(R.string.main_enter_a_receiver_ip_address_first)
                                 } else {
                                     startCodePairing()
                                 }
@@ -1838,15 +1840,15 @@ fun MainScreen(
                             }
                             when {
                                 host.isEmpty() -> {
-                                    errorMessage = context.getString(R.string.main_enter_a_receiver_ip_address_first)
+                                    errorMessage = resources.getString(R.string.main_enter_a_receiver_ip_address_first)
                                 }
                                 receiverReachability == ReceiverReachability.DIFFERENT_RECEIVER -> {
                                     errorMessage =
-                                        context.getString(R.string.main_receiver_address_conflict)
+                                        resources.getString(R.string.main_receiver_address_conflict)
                                 }
                                 missingGroupAccess != null -> {
                                     errorMessage =
-                                        context.getString(R.string.main_connect_alone_group, missingGroupAccess.name)
+                                        resources.getString(R.string.main_connect_alone_group, missingGroupAccess.name)
                                 }
                                 else -> {
                                     errorMessage = null
@@ -2066,7 +2068,7 @@ fun MainScreen(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("Lampan Logs", statusLogs.joinToString("\n"))
                             clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, context.getString(R.string.main_logs_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.main_logs_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         }
                     ) {
                         Text(stringResource(R.string.main_copy))
