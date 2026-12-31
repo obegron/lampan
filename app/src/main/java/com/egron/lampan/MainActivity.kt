@@ -312,8 +312,9 @@ fun MainScreen(
         mutableStateOf(initialDevice?.let(::preferredReceiverAddress)?.let(::setOf).orEmpty())
     }
     var pendingReceiverAddresses by remember { mutableStateOf(emptySet<String>()) }
-    var isAddingDevice by remember { mutableStateOf(initialDevice == null) }
     var addDeviceReturnState by remember { mutableStateOf<AddDeviceReturnState?>(null) }
+    // A saved list can exist without a selected speaker, including after recreation.
+    val isAddingDevice = knownDevices.isEmpty() || addDeviceReturnState != null
     var receiverReachabilityByAddress by remember {
         mutableStateOf(emptyMap<String, ReceiverReachability>())
     }
@@ -410,7 +411,6 @@ fun MainScreen(
         val first = added.first()
         selectedDevice = first
         receiverProtocol = first.preferredProtocol
-        isAddingDevice = false
         addDeviceReturnState = null
         isScanning = false
         updateIpAddress(preferredReceiverAddress(first))
@@ -529,7 +529,6 @@ fun MainScreen(
             if (selectedReceiverAddresses.isEmpty()) {
                 selectedReceiverAddresses = setOf(preferredReceiverAddress(remembered))
             }
-            isAddingDevice = false
             addDeviceReturnState = null
         }
     }
@@ -941,11 +940,9 @@ fun MainScreen(
                         if (next != null) {
                             receiverProtocol = next.preferredProtocol
                             updateIpAddress(preferredReceiverAddress(next))
-                            isAddingDevice = false
                         } else {
                             receiverProtocol = AirPlayProtocol.AIRPLAY_1
                             updateIpAddress("")
-                            isAddingDevice = true
                         }
                         receiverPendingRemoval = null
                     },
@@ -1103,7 +1100,7 @@ fun MainScreen(
     }
 
     val findReceivers: () -> Unit = {
-        if (!isAddingDevice && knownDevices.isNotEmpty()) {
+        if (!isAddingDevice) {
             addDeviceReturnState = AddDeviceReturnState(
                 device = selectedDevice,
                 receiverAddresses = selectedReceiverAddresses,
@@ -1118,7 +1115,6 @@ fun MainScreen(
             }
             showManualEntry = false
             showReceiverOptions = false
-            isAddingDevice = true
         } else if (isScanning) {
             isScanning = false
         } else {
@@ -1273,8 +1269,8 @@ fun MainScreen(
                 )
             }
 
-            SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) stringResource(R.string.main_find_a_speaker) else stringResource(R.string.main_choose_speakers)) {
-                if (knownDevices.isNotEmpty() && !isAddingDevice) {
+            SectionCard(title = if (isAddingDevice) stringResource(R.string.main_find_a_speaker) else stringResource(R.string.main_choose_speakers)) {
+                if (!isAddingDevice) {
                     Text(
                         text = stringResource(R.string.main_select_one_or_more_to_play_together),
                         style = MaterialTheme.typography.bodySmall,
@@ -1292,8 +1288,7 @@ fun MainScreen(
                                 val deviceAddress = preferredReceiverAddress(device)
                                 DeviceRow(
                                     device = device,
-                                    selected = deviceAddress in selectedReceiverAddresses &&
-                                        (!isAddingDevice || isConnected),
+                                    selected = deviceAddress in selectedReceiverAddresses,
                                     status = if (deviceAddress in pendingReceiverAddresses) {
                                         ReceiverReachability.CHECKING
                                     } else {
@@ -1311,7 +1306,6 @@ fun MainScreen(
                                         showReceiverOptions = true
                                         selectedDevice = device
                                         receiverProtocol = device.preferredProtocol
-                                        isAddingDevice = false
                                         addDeviceReturnState = null
                                         isScanning = false
                                         updateIpAddress(deviceAddress)
@@ -1342,7 +1336,6 @@ fun MainScreen(
                                     } else if (!alreadySelected) {
                                         selectedDevice = device
                                         receiverProtocol = protocol
-                                        isAddingDevice = false
                                         addDeviceReturnState = null
                                         isScanning = false
                                         updateIpAddress("${device.ip}:$port")
@@ -1398,9 +1391,7 @@ fun MainScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                if (isAddingDevice || knownDevices.isEmpty()) {
+                } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1413,7 +1404,6 @@ fun MainScreen(
                                     val previous = addDeviceReturnState
                                     isScanning = false
                                     discoveredDevices = emptyList()
-                                    isAddingDevice = false
                                     addDeviceReturnState = null
                                     if (previous != null) {
                                         selectedDevice = previous.device
@@ -1456,10 +1446,7 @@ fun MainScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (
-                        (isAddingDevice || knownDevices.isEmpty()) &&
-                        discoveredDevices.isNotEmpty()
-                    ) {
+                    if (discoveredDevices.isNotEmpty()) {
                         // Speakers already in the list aren't offered again.
                         val newDevices = discoveredDevices.filter { found ->
                             knownDevices.none { it.ip == found.ip }
@@ -1546,7 +1533,6 @@ fun MainScreen(
                                     receiverProtocol = remembered.preferredProtocol
                                     selectedReceiverAddresses =
                                         setOf(preferredReceiverAddress(remembered))
-                                    isAddingDevice = false
                                     addDeviceReturnState = null
                                 } else {
                                     selectedReceiverAddresses = emptySet()
@@ -1692,7 +1678,7 @@ fun MainScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                } else if (showManualEntry && (isAddingDevice || knownDevices.isEmpty())) {
+                } else if (showManualEntry && isAddingDevice) {
                     Text(stringResource(R.string.main_connection_type), style = MaterialTheme.typography.titleSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1892,7 +1878,7 @@ fun MainScreen(
                     }
                 }
 
-                if (!isAddingDevice && knownDevices.isNotEmpty()) {
+                if (!isAddingDevice) {
                     TextButton(onClick = findReceivers, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.main_add_speaker))
                     }
