@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">Språk</string>
+    <string name="language_system_default">Systemets språk</string>
+    <string name="language_description">Välj språk för Lampan.</string>
+    <string name="notification_listener_label">Lampan – information om aktuell uppspelning</string>
+</resources>

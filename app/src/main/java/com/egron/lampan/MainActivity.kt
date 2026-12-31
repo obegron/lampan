@@ -19,7 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
@@ -98,6 +98,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import com.egron.lampan.audio.ChannelMode
 import com.egron.lampan.audio.playChannelTestTone
 import com.egron.lampan.raop.AirPlayDevice
@@ -119,7 +121,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -421,8 +423,7 @@ fun MainScreen(
             when {
                 address in selectedReceiverAddresses -> Unit
                 missingAccess -> errorMessage =
-                    "Connect to ${first.name} alone once to save its " +
-                        "AirPlay 2 password before adding it live"
+                    context.getString(R.string.main_connect_alone_live, first.name)
                 pendingReceiverAddresses.isEmpty() -> {
                     pendingReceiverAddresses = setOf(address)
                     addReceiverToStream(context, address)
@@ -455,7 +456,7 @@ fun MainScreen(
                     AirPlay2Client(host, port, appendLog).startCodePairing()
                 }
             } catch (error: Exception) {
-                errorMessage = error.message ?: "Couldn't ask the receiver for a code"
+                errorMessage = context.getString(R.string.main_couldn_t_ask_the_receiver_for_a_code)
                 appendLog("[AP2] Code request failed: ${error.message}")
             } finally {
                 isConnecting = false
@@ -488,7 +489,7 @@ fun MainScreen(
                 codePairing = null
                 codeRejected = true
             } catch (error: Exception) {
-                errorMessage = "Pairing with $codePairingName failed: ${error.message}"
+                errorMessage = context.getString(R.string.main_pairing_failed, codePairingName)
                 appendLog("[AP2] Code pairing failed: ${error.message}")
                 closeCodePairing()
             } finally {
@@ -673,7 +674,8 @@ fun MainScreen(
                         errorMessage = error
                         isConnected = false
                         showPlayer = false
-                        statusLogs = statusLogs + "Error: $error"
+                        val detail = intent.getStringExtra("ERROR_LOG_MSG") ?: error
+                        statusLogs = statusLogs + "Error: $detail"
                     }
                 } else if (intent?.action == "com.egron.lampan.STATUS") {
                     val status = intent.getStringExtra("STATUS_MSG")
@@ -770,11 +772,11 @@ fun MainScreen(
     if (errorMessage != null) {
         AlertDialog(
             onDismissRequest = { errorMessage = null },
-            title = { Text("Error") },
-            text = { Text(errorMessage ?: "Unknown error") },
+            title = { Text(stringResource(R.string.main_error)) },
+            text = { Text(errorMessage ?: stringResource(R.string.main_unknown_error)) },
             confirmButton = {
                 TextButton(onClick = { errorMessage = null }) {
-                    Text("OK")
+                    Text(stringResource(android.R.string.ok))
                 }
             }
         )
@@ -783,12 +785,10 @@ fun MainScreen(
     if (confirmForgetAirPlay2Pairing) {
         AlertDialog(
             onDismissRequest = { confirmForgetAirPlay2Pairing = false },
-            title = { Text("Forget saved AirPlay 2 access?") },
+            title = { Text(stringResource(R.string.main_forget_saved_airplay_2_access)) },
             text = {
                 Text(
-                    "This removes the saved receiver password and pairing key from this phone. " +
-                        "For registered receivers, you may also need to remove Lampan from the " +
-                        "receiver's paired-device list before pairing again.",
+                    stringResource(R.string.main_forget_access_explanation),
                 )
             },
             confirmButton = {
@@ -806,12 +806,12 @@ fun MainScreen(
                         appendLog("[AP2] Saved AirPlay 2 access removed from this phone")
                     },
                 ) {
-                    Text("Forget")
+                    Text(stringResource(R.string.main_forget))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmForgetAirPlay2Pairing = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.main_cancel))
                 }
             },
         )
@@ -820,21 +820,21 @@ fun MainScreen(
     if (codePairing != null || codeRejected) {
         AlertDialog(
             onDismissRequest = { if (!codePairingBusy) closeCodePairing() },
-            title = { Text(if (codeRejected) "Code didn't match" else "Enter the code") },
+            title = { Text(if (codeRejected) stringResource(R.string.main_code_didn_t_match) else stringResource(R.string.main_enter_the_code)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         if (codeRejected) {
-                            "Show a new code on $codePairingName and try again."
+                            stringResource(R.string.main_new_code_retry, codePairingName)
                         } else {
-                            "Type the code shown on $codePairingName."
+                            stringResource(R.string.main_type_code, codePairingName)
                         },
                     )
                     if (!codeRejected) {
                         OutlinedTextField(
                             value = codeEntry,
                             onValueChange = { codeEntry = it.take(16) },
-                            label = { Text("Code") },
+                            label = { Text(stringResource(R.string.main_code)) },
                             singleLine = true,
                             enabled = !codePairingBusy,
                             keyboardOptions = KeyboardOptions(
@@ -852,18 +852,18 @@ fun MainScreen(
             confirmButton = {
                 if (codeRejected) {
                     TextButton(onClick = { startCodePairing() }, enabled = !isConnecting) {
-                        Text("Show new code")
+                        Text(stringResource(R.string.main_show_new_code))
                     }
                 } else {
                     TextButton(
                         onClick = { finishCodePairing() },
                         enabled = codeEntry.isNotBlank() && !codePairingBusy,
-                    ) { Text(if (codePairingBusy) "Pairing…" else "Pair") }
+                    ) { Text(if (codePairingBusy) stringResource(R.string.main_pairing) else stringResource(R.string.main_pair)) }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { closeCodePairing() }, enabled = !codePairingBusy) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.main_cancel))
                 }
             },
         )
@@ -884,24 +884,20 @@ fun MainScreen(
     receiverPendingRemoval?.let { removing ->
         val removingAddress = preferredReceiverAddress(removing)
         val removingActiveReceiver = removingAddress in selectedReceiverAddresses
-        val removalScope = if (currentSsid.isUsableNetworkName()) {
-            "the device list for $currentSsid"
-        } else {
-            "the remembered device list"
-        }
         AlertDialog(
             onDismissRequest = { receiverPendingRemoval = null },
-            title = { Text("Remove ${removing.name}?") },
+            title = { Text(stringResource(R.string.main_remove_name, removing.name)) },
             text = {
                 Text(
-                    "This removes the receiver from $removalScope. " +
-                        if (isConnected && removingActiveReceiver) {
-                            "It will also be disconnected from the current stream. "
-                        } else {
-                            ""
-                        } +
-                        "Its saved AirPlay access remains on this phone, and a scan can " +
-                        "add it again.",
+                    when {
+                        currentSsid.isUsableNetworkName() && isConnected && removingActiveReceiver ->
+                            stringResource(R.string.main_remove_network_active, currentSsid)
+                        currentSsid.isUsableNetworkName() ->
+                            stringResource(R.string.main_remove_network, currentSsid)
+                        isConnected && removingActiveReceiver ->
+                            stringResource(R.string.main_remove_remembered_active)
+                        else -> stringResource(R.string.main_remove_remembered)
+                    },
                 )
             },
             confirmButton = {
@@ -954,16 +950,16 @@ fun MainScreen(
                 ) {
                     Text(
                         if (isConnected && removingActiveReceiver) {
-                            "Disconnect and remove"
+                            stringResource(R.string.main_disconnect_and_remove)
                         } else {
-                            "Remove"
+                            stringResource(R.string.main_remove)
                         },
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { receiverPendingRemoval = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.main_cancel))
                 }
             },
         )
@@ -1061,7 +1057,7 @@ fun MainScreen(
             isConnecting = false
         } else {
             isConnecting = false
-            Toast.makeText(context, "MediaProjection denied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.main_mediaprojection_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1077,7 +1073,7 @@ fun MainScreen(
             isConnecting = false
             Toast.makeText(
                 context,
-                "Playback capture permission is required by Android",
+                context.getString(R.string.main_playback_capture_permission_is_required_by_android),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1089,7 +1085,7 @@ fun MainScreen(
         if (isGranted) {
             isScanning = true
         } else {
-            Toast.makeText(context, "Nearby Devices permission required", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.main_nearby_devices_permission_required), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1259,8 +1255,8 @@ fun MainScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
             HeaderCard(
-                title = "Lampan",
-                subtitle = "Your audio. Any room.",
+                title = stringResource(R.string.app_name),
+                subtitle = stringResource(R.string.main_your_audio_any_room),
                 isConnected = isConnected,
                 currentSsid = currentSsid,
                 onOpenSettings = { showSettings = true },
@@ -1275,10 +1271,10 @@ fun MainScreen(
                 )
             }
 
-            SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Find a speaker" else "Choose speakers") {
+            SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) stringResource(R.string.main_find_a_speaker) else stringResource(R.string.main_choose_speakers)) {
                 if (knownDevices.isNotEmpty() && !isAddingDevice) {
                     Text(
-                        text = "Select one or more to play together.",
+                        text = stringResource(R.string.main_select_one_or_more_to_play_together),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1357,8 +1353,7 @@ fun MainScreen(
                                                 passwordDraft.isNullOrEmpty()
                                             when {
                                                 missingAccess -> errorMessage =
-                                                    "Connect to ${device.name} alone once to save its " +
-                                                        "AirPlay 2 password before adding it live"
+                                                    context.getString(R.string.main_connect_alone_live, device.name)
                                                 pendingReceiverAddresses.isEmpty() -> {
                                                     pendingReceiverAddresses = setOf(deviceAddress)
                                                     addReceiverToStream(
@@ -1385,7 +1380,7 @@ fun MainScreen(
                     val activeChannels = receiverVolumes.keys.associateWith { address ->
                         receiverChannels[address] ?: prefsManager.getReceiverChannel(address)
                     }
-                    val channelNotice = if (isConnected) missingChannelNotice(activeChannels.values) else null
+                    val channelNotice = if (isConnected) missingChannelNotice(context, activeChannels.values) else null
                     if (channelNotice != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         MissingChannelWarning(
@@ -1409,7 +1404,7 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Connect over Wi-Fi", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.main_connect_over_wi_fi), style = MaterialTheme.typography.titleSmall)
                         if (addDeviceReturnState != null) {
                             TextButton(
                                 onClick = {
@@ -1427,12 +1422,12 @@ fun MainScreen(
                                     focusManager.clearFocus()
                                 },
                             ) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.main_cancel))
                             }
                         }
                     }
                     Text(
-                        text = "Keep your phone and AirPlay speaker or TV on the same Wi-Fi network.",
+                        text = stringResource(R.string.main_wifi_network_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1442,7 +1437,7 @@ fun MainScreen(
                         onClick = findReceivers,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
-                        Text(if (isScanning) "Stop search" else "Find speakers")
+                        Text(if (isScanning) stringResource(R.string.main_stop_search) else stringResource(R.string.main_find_speakers))
                     }
                     if (isScanning) {
                         Row(
@@ -1451,10 +1446,10 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text("Looking for AirPlay speakers…", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.main_looking_for_airplay_speakers), style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
-                            "Nothing showing up? Check that your speaker is on and AirPlay is enabled.",
+                            stringResource(R.string.main_discovery_help),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1470,21 +1465,21 @@ fun MainScreen(
                         val hiddenCount = discoveredDevices.size - newDevices.size
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Nearby speakers",
+                            text = stringResource(R.string.main_nearby_speakers),
                             style = MaterialTheme.typography.titleMedium
                         )
                         if (newDevices.isEmpty()) {
                             Text(
-                                "All nearby speakers are already in your list.",
+                                stringResource(R.string.main_all_nearby_speakers_are_already_in_your_list),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
                             Text(
-                                "Select the speakers to add." + when (hiddenCount) {
-                                    0 -> ""
-                                    1 -> " 1 speaker already in your list isn't shown."
-                                    else -> " $hiddenCount speakers already in your list aren't shown."
+                                if (hiddenCount == 0) {
+                                    stringResource(R.string.main_select_the_speakers_to_add)
+                                } else {
+                                    pluralStringResource(R.plurals.main_add_hidden, hiddenCount, hiddenCount)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1520,9 +1515,8 @@ fun MainScreen(
                             ) {
                                 Text(
                                     when (chosen.size) {
-                                        0 -> "Select speakers to add"
-                                        1 -> "Add speaker"
-                                        else -> "Add ${chosen.size} speakers"
+                                        0 -> stringResource(R.string.main_select_speakers_to_add)
+                                        else -> pluralStringResource(R.plurals.main_add_count, chosen.size, chosen.size)
                                     },
                                 )
                             }
@@ -1530,13 +1524,13 @@ fun MainScreen(
                     }
 
                     if (hasSearched && !isScanning && discoveredDevices.isEmpty()) {
-                        Text("No speakers found", style = MaterialTheme.typography.titleSmall)
-                        Text("Check your speaker’s Wi-Fi and AirPlay settings, then search again or enter its address below.",
+                        Text(stringResource(R.string.main_no_speakers_found), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.main_no_speaker_help),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { showManualEntry = !showManualEntry }) {
-                        Text(if (showManualEntry) "Hide manual setup" else "Enter address manually")
+                        Text(if (showManualEntry) stringResource(R.string.main_hide_manual_setup) else stringResource(R.string.main_enter_address_manually))
                     }
                     if (showManualEntry) {
                         OutlinedTextField(
@@ -1557,9 +1551,9 @@ fun MainScreen(
                                 }
                                 updateIpAddress(it)
                             },
-                            label = { Text("IP address and port") },
-                            placeholder = { Text("192.168.1.20:7000") },
-                            supportingText = { Text("Find the address in your speaker’s network settings.") },
+                            label = { Text(stringResource(R.string.main_ip_address_and_port)) },
+                            placeholder = { Text(stringResource(R.string.main_address_example)) },
+                            supportingText = { Text(stringResource(R.string.main_find_the_address_in_your_speaker_s_network_settings)) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
@@ -1584,22 +1578,22 @@ fun MainScreen(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     val reachabilityText = when (receiverReachability) {
-                        ReceiverReachability.CHECKING -> "Checking connection…"
-                        ReceiverReachability.VERIFIED -> "Ready to stream"
-                        ReceiverReachability.REACHABLE -> "Ready to stream"
+                        ReceiverReachability.CHECKING -> stringResource(R.string.main_checking_connection)
+                        ReceiverReachability.VERIFIED -> stringResource(R.string.main_ready_to_stream)
+                        ReceiverReachability.REACHABLE -> stringResource(R.string.main_ready_to_stream)
                         ReceiverReachability.DIFFERENT_RECEIVER -> if (
                             activeReceiverAddresses.size > 1
                         ) {
-                            "A selected address belongs to a different receiver"
+                            stringResource(R.string.main_a_selected_address_belongs_to_a_different_receiver)
                         } else {
-                            "Different receiver found at this address"
+                            stringResource(R.string.main_different_receiver_found_at_this_address)
                         }
                         ReceiverReachability.UNREACHABLE -> if (
                             activeReceiverAddresses.size > 1
                         ) {
-                            "A selected AirPlay receiver is unavailable"
+                            stringResource(R.string.main_a_selected_airplay_receiver_is_unavailable)
                         } else {
-                            "Speaker unavailable · check its Wi-Fi"
+                            stringResource(R.string.main_speaker_unavailable_check_its_wi_fi)
                         }
                         ReceiverReachability.NONE -> ""
                     }
@@ -1625,17 +1619,17 @@ fun MainScreen(
                 if (selectedDevice != null) {
                     Text(
                         text = if (selectedReceiverAddresses.size > 1) {
-                            "Play on ${selectedReceiverAddresses.size} speakers together"
+                            pluralStringResource(R.plurals.main_play_count, selectedReceiverAddresses.size, selectedReceiverAddresses.size)
                         } else {
-                            "Play on ${selectedDevice?.name}"
+                            stringResource(R.string.main_play_name, selectedDevice?.name.orEmpty())
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (showReceiverOptions) {
-                        Text("${selectedDevice?.ip} · ${selectedDevice?.protocolLabel}",
+                        Text(stringResource(R.string.main_receiver_address_protocol, selectedDevice?.ip.orEmpty(), selectedDevice?.protocolLabel.orEmpty()),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { showReceiverOptions = false }) { Text("Hide connection options") }
+                        TextButton(onClick = { showReceiverOptions = false }) { Text(stringResource(R.string.main_hide_connection_options)) }
                     }
                     val selectableDevice = selectedDevice
                     if (
@@ -1645,7 +1639,7 @@ fun MainScreen(
                     ) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Streaming protocol",
+                            text = stringResource(R.string.main_streaming_protocol),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Row(
@@ -1653,8 +1647,8 @@ fun MainScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(
-                                AirPlayProtocol.AIRPLAY_1 to "AirPlay 1",
-                                AirPlayProtocol.AIRPLAY_2 to "AirPlay 2",
+                                AirPlayProtocol.AIRPLAY_1 to stringResource(R.string.main_airplay_1),
+                                AirPlayProtocol.AIRPLAY_2 to stringResource(R.string.main_airplay_2),
                             ).forEach { (protocol, label) ->
                                 val chooseProtocol = {
                                     val oldAddress = preferredReceiverAddress(selectableDevice)
@@ -1691,13 +1685,13 @@ fun MainScreen(
                             }
                         }
                         Text(
-                            text = "Use AirPlay 1 for most speakers. Try AirPlay 2 if your TV or speaker requires it.",
+                            text = stringResource(R.string.main_protocol_help),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else if (showManualEntry && (isAddingDevice || knownDevices.isEmpty())) {
-                    Text("Connection type", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.main_connection_type), style = MaterialTheme.typography.titleSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1708,13 +1702,13 @@ fun MainScreen(
                                 onClick = {},
                                 modifier = Modifier.weight(1f),
                                 enabled = !isConnected && !isConnecting,
-                            ) { Text("AirPlay 1") }
+                            ) { Text(stringResource(R.string.main_airplay_1)) }
                         } else {
                             OutlinedButton(
                                 onClick = { receiverProtocol = AirPlayProtocol.AIRPLAY_1 },
                                 modifier = Modifier.weight(1f),
                                 enabled = !isConnected && !isConnecting,
-                            ) { Text("AirPlay 1") }
+                            ) { Text(stringResource(R.string.main_airplay_1)) }
                         }
 
                         if (!airPlay1Selected) {
@@ -1722,13 +1716,13 @@ fun MainScreen(
                                 onClick = {},
                                 modifier = Modifier.weight(1f),
                                 enabled = !isConnected && !isConnecting,
-                            ) { Text("AirPlay 2") }
+                            ) { Text(stringResource(R.string.main_airplay_2)) }
                         } else {
                             OutlinedButton(
                                 onClick = { receiverProtocol = AirPlayProtocol.AIRPLAY_2 },
                                 modifier = Modifier.weight(1f),
                                 enabled = !isConnected && !isConnecting,
-                            ) { Text("AirPlay 2") }
+                            ) { Text(stringResource(R.string.main_airplay_2)) }
                         }
                     }
                 }
@@ -1738,13 +1732,13 @@ fun MainScreen(
                     val needsPassword = selectedDevice?.airPlay2RequiresPassword != false
                     if (hasSavedAirPlay2Password) {
                         Text(
-                            text = "AirPlay password saved securely.",
+                            text = stringResource(R.string.main_airplay_password_saved_securely),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else if (hasSavedAirPlay2Pairing) {
                         Text(
-                            text = "AirPlay pairing saved securely.",
+                            text = stringResource(R.string.main_airplay_pairing_saved_securely),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1759,11 +1753,10 @@ fun MainScreen(
                                         airPlay2PasswordDrafts + (receiver to password)
                                 }
                             },
-                            label = { Text("AirPlay password or setup code") },
+                            label = { Text(stringResource(R.string.main_airplay_password_or_setup_code)) },
                             supportingText = {
                                 Text(
-                                    "Optional. Lampan first tries the standard passwordless " +
-                                        "AirPlay setup automatically.",
+                                    stringResource(R.string.main_password_optional),
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1780,14 +1773,14 @@ fun MainScreen(
                         )
                     } else {
                         Text(
-                            text = "This receiver does not require an AirPlay password.",
+                            text = stringResource(R.string.main_this_receiver_does_not_require_an_airplay_password),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (!hasSavedAirPlay2Pairing && !hasSavedAirPlay2Password) {
                         Text(
-                            text = "Lampan saves access securely after you connect.",
+                            text = stringResource(R.string.main_lampan_saves_access_securely_after_you_connect),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1798,7 +1791,7 @@ fun MainScreen(
                         OutlinedButton(
                             onClick = {
                                 if (parseIpAndPort(ipAddress).first.isEmpty()) {
-                                    errorMessage = "Enter a receiver IP address first"
+                                    errorMessage = context.getString(R.string.main_enter_a_receiver_ip_address_first)
                                 } else {
                                     startCodePairing()
                                 }
@@ -1806,7 +1799,7 @@ fun MainScreen(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isConnecting,
                         ) {
-                            Text("Show code on speaker or TV")
+                            Text(stringResource(R.string.main_show_code_on_speaker_or_tv))
                         }
                     }
                     if (
@@ -1817,7 +1810,7 @@ fun MainScreen(
                             onClick = { confirmForgetAirPlay2Pairing = true },
                             enabled = !isConnecting,
                         ) {
-                            Text("Forget Saved AirPlay 2 Access")
+                            Text(stringResource(R.string.main_forget_saved_airplay_2_access_action))
                         }
                     }
                 }
@@ -1845,17 +1838,15 @@ fun MainScreen(
                             }
                             when {
                                 host.isEmpty() -> {
-                                    errorMessage = "Enter a receiver IP address first"
+                                    errorMessage = context.getString(R.string.main_enter_a_receiver_ip_address_first)
                                 }
                                 receiverReachability == ReceiverReachability.DIFFERENT_RECEIVER -> {
                                     errorMessage =
-                                        "A different receiver is using this remembered address; " +
-                                            "select it from a new scan before streaming"
+                                        context.getString(R.string.main_receiver_address_conflict)
                                 }
                                 missingGroupAccess != null -> {
                                     errorMessage =
-                                        "Connect to ${missingGroupAccess.name} alone once to save " +
-                                            "its AirPlay 2 password before grouping it"
+                                        context.getString(R.string.main_connect_alone_group, missingGroupAccess.name)
                                 }
                                 else -> {
                                     errorMessage = null
@@ -1889,11 +1880,11 @@ fun MainScreen(
                     ) {
                         Text(
                             when {
-                                isConnecting -> "Connecting…"
-                                receiverReachability == ReceiverReachability.UNREACHABLE -> "Retry connection"
+                                isConnecting -> stringResource(R.string.main_connecting)
+                                receiverReachability == ReceiverReachability.UNREACHABLE -> stringResource(R.string.main_retry_connection)
                                 selectedReceiverAddresses.size > 1 ->
-                                    "Stream to ${selectedReceiverAddresses.size} speakers"
-                                else -> "Start streaming"
+                                    pluralStringResource(R.plurals.main_stream_count, selectedReceiverAddresses.size, selectedReceiverAddresses.size)
+                                else -> stringResource(R.string.main_start_streaming)
                             },
                         )
                     }
@@ -1901,7 +1892,7 @@ fun MainScreen(
 
                 if (!isAddingDevice && knownDevices.isNotEmpty()) {
                     TextButton(onClick = findReceivers, modifier = Modifier.fillMaxWidth()) {
-                        Text("Add speaker")
+                        Text(stringResource(R.string.main_add_speaker))
                     }
                 }
 
@@ -1916,7 +1907,7 @@ fun MainScreen(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                     ) {
-                        Text("Stop streaming")
+                        Text(stringResource(R.string.main_stop_streaming))
                     }
                 }
 
@@ -1954,12 +1945,12 @@ fun MainScreen(
 
             if (knownDevices.isEmpty() && !showManualEntry && !isScanning) {
                 Column(modifier = Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your music, out loud", style = MaterialTheme.typography.titleMedium)
-                    Text("Connect a speaker, allow Android to share audio, then play music or a podcast in another app.",
+                    Text(stringResource(R.string.main_your_music_out_loud), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.main_onboarding_connect),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Some apps restrict audio sharing. A short playback delay is normal.",
+                    Text(stringResource(R.string.main_onboarding_audio_sharing),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1971,15 +1962,14 @@ fun MainScreen(
                 !showPairTip && !showPairConfirmation
             ) {
                 InlineTip(
-                    title = "Show song info on your speakers?",
-                    body = "TVs and speakers can show the title and artwork. " +
-                        "This needs notification access.",
+                    title = stringResource(R.string.main_show_song_info_on_your_speakers),
+                    body = stringResource(R.string.main_now_playing_tip),
                     actions = listOf(
-                        TipAction("No thanks") {
+                        TipAction(stringResource(R.string.main_no_thanks)) {
                             prefsManager.dismissNowPlayingTip()
                             nowPlayingTipDismissed = true
                         },
-                        TipAction("Allow") {
+                        TipAction(stringResource(R.string.main_allow)) {
                             notificationAccessLauncher.launch(
                                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                             )
@@ -2060,14 +2050,14 @@ fun MainScreen(
                 )
             }
 
-            if (showDebugInformation) SectionCard(title = "Logs") {
+            if (showDebugInformation) SectionCard(title = stringResource(R.string.main_logs)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Session output",
+                        text = stringResource(R.string.main_session_output),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2076,10 +2066,10 @@ fun MainScreen(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("Lampan Logs", statusLogs.joinToString("\n"))
                             clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.main_logs_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        Text("Copy")
+                        Text(stringResource(R.string.main_copy))
                     }
                 }
 
@@ -2140,13 +2130,13 @@ private fun SettingsScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.main_back),
                     )
                 }
                 Column(modifier = Modifier.padding(start = 4.dp)) {
-                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.main_settings), style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Configure Lampan",
+                        stringResource(R.string.main_configure_lampan),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2155,11 +2145,10 @@ private fun SettingsScreen(
         }
 
         if (BuildConfig.NOW_PLAYING_ENABLED) {
-            SectionCard(title = "Now playing") {
+            SectionCard(title = stringResource(R.string.main_now_playing)) {
                 SettingsSwitchRow(
-                    title = "Send now-playing information",
-                    description = "Share titles, artists, progress, and available cover art " +
-                        "with AirPlay receivers.",
+                    title = stringResource(R.string.main_send_now_playing_information),
+                    description = stringResource(R.string.main_share_media_details),
                     checked = nowPlayingInformationEnabled,
                     onCheckedChange = onNowPlayingInformationChanged,
                 )
@@ -2168,10 +2157,9 @@ private fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (nowPlayingAccessEnabled) {
-                        "Android Notification Access is granted."
+                        stringResource(R.string.main_android_notification_access_is_granted)
                     } else {
-                        "Android Notification Access is required before Lampan can read the " +
-                            "active media session."
+                        stringResource(R.string.main_notification_access_needed)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (nowPlayingAccessEnabled) {
@@ -2185,24 +2173,26 @@ private fun SettingsScreen(
                     onClick = onManageNowPlayingAccess,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Manage Notification Access")
+                    Text(stringResource(R.string.main_manage_notification_access))
                 }
             }
         }
 
-        SectionCard(title = "Streaming") {
+        SectionCard(title = stringResource(R.string.main_streaming)) {
             SettingsSwitchRow(
-                title = "Mute phone while streaming",
-                description = "Restore media sound when streaming stops.",
+                title = stringResource(R.string.main_mute_phone_while_streaming),
+                description = stringResource(R.string.main_restore_media_sound_when_streaming_stops),
                 checked = mutePhoneMediaEnabled,
                 onCheckedChange = onMutePhoneMediaChanged,
             )
         }
 
-        SectionCard(title = "Appearance") {
+        SectionCard(title = stringResource(R.string.language_title)) { LanguageSettings() }
+
+        SectionCard(title = stringResource(R.string.main_appearance)) {
             SettingsSwitchRow(
-                title = "Dark theme",
-                description = "Use Lampan's dark colour scheme.",
+                title = stringResource(R.string.main_dark_theme),
+                description = stringResource(R.string.main_use_lampan_s_dark_colour_scheme),
                 checked = isDarkTheme,
                 onCheckedChange = { enabled ->
                     if (enabled != isDarkTheme) onToggleTheme()
@@ -2210,10 +2200,10 @@ private fun SettingsScreen(
             )
         }
 
-        SectionCard(title = "Diagnostics") {
+        SectionCard(title = stringResource(R.string.main_diagnostics)) {
             SettingsSwitchRow(
-                title = "Show debug information",
-                description = "Display protocol and session logs on the streaming screen.",
+                title = stringResource(R.string.main_show_debug_information),
+                description = stringResource(R.string.main_display_protocol_and_session_logs_on_the_streaming_screen),
                 checked = showDebugInformation,
                 onCheckedChange = onShowDebugInformationChanged,
             )
@@ -2221,7 +2211,7 @@ private fun SettingsScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Play a short sound on this phone to confirm local output is working.",
+                stringResource(R.string.main_local_output_test),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2236,12 +2226,11 @@ private fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !phoneMediaMuted,
             ) {
-                Text(if (phoneMediaMuted) "Phone media is muted" else "Play local test sound")
+                Text(if (phoneMediaMuted) stringResource(R.string.main_phone_media_is_muted) else stringResource(R.string.main_play_local_test_sound))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Play a low tone on the left channel, then a higher tone on the right, " +
-                    "to check each speaker's audio channel.",
+                stringResource(R.string.main_channel_test_explanation),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2251,22 +2240,22 @@ private fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = isStreaming,
             ) {
-                Text(if (isStreaming) "Play left/right test" else "Start streaming to test channels")
+                Text(if (isStreaming) stringResource(R.string.main_play_left_right_test) else stringResource(R.string.main_start_streaming_to_test_channels))
             }
         }
 
-        SectionCard(title = "About") {
-            AboutRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        SectionCard(title = stringResource(R.string.main_about)) {
+            AboutRow(stringResource(R.string.main_version), stringResource(R.string.main_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
             AboutRow(
-                "Variant",
-                if (BuildConfig.NOW_PLAYING_ENABLED) "Now Playing" else "Standard",
+                stringResource(R.string.main_variant),
+                if (BuildConfig.NOW_PLAYING_ENABLED) stringResource(R.string.main_now_playing_action) else stringResource(R.string.main_standard),
             )
-            AboutRow("Build type", BuildConfig.BUILD_TYPE)
+            AboutRow(stringResource(R.string.main_build_type), BuildConfig.BUILD_TYPE)
             AboutRow(
-                "Source revision",
+                stringResource(R.string.main_source_revision),
                 formattedBuildTime(BuildConfig.SOURCE_REVISION_TIME_UTC),
             )
-            AboutRow("Package", BuildConfig.APPLICATION_ID)
+            AboutRow(stringResource(R.string.main_package), BuildConfig.APPLICATION_ID)
         }
     }
 }
@@ -2332,7 +2321,7 @@ private fun HeaderCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onOpenSettings) {
-                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Open settings")
+                Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.main_open_settings))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2363,7 +2352,7 @@ private fun StatusPill(isConnected: Boolean) {
         shape = MaterialTheme.shapes.small
     ) {
         Text(
-            text = if (isConnected) "Streaming" else "Not streaming",
+            text = if (isConnected) stringResource(R.string.main_streaming) else stringResource(R.string.main_not_streaming),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.bodySmall,
             color = textColor
@@ -2410,17 +2399,16 @@ private fun SpeakerTimingCard(
 ) {
     val referenceName = receivers.firstOrNull { it.key == profile.referenceKey }?.name
         ?: receivers.first().name
-    SectionCard(title = "Speaker timing") {
+    SectionCard(title = stringResource(R.string.main_speaker_timing)) {
         OutlinedButton(onClick = onCalibrate, enabled = isConnected) {
-            Text("Calibrate with phone microphone")
+            Text(stringResource(R.string.main_calibrate_with_phone_microphone))
         }
         Text(
-            text = "Use the receiver you hear latest as the reference, then delay the " +
-                "others until they match. " + if (isConnected) {
-                    "Changes are applied when you release a slider."
-                } else {
-                    "These settings will be used the next time this group streams."
-                },
+            text = if (isConnected) {
+                stringResource(R.string.main_timing_help_active)
+            } else {
+                stringResource(R.string.main_timing_help_inactive)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -2442,9 +2430,9 @@ private fun SpeakerTimingCard(
                     Text(receiver.name, style = MaterialTheme.typography.titleSmall)
                     Text(
                         if (isReference) {
-                            "Reference receiver"
+                            stringResource(R.string.main_reference_receiver)
                         } else {
-                            "Delayed relative to $referenceName"
+                            stringResource(R.string.main_delay_relative, referenceName)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2452,13 +2440,13 @@ private fun SpeakerTimingCard(
                 }
                 if (isReference) {
                     Text(
-                        "Reference",
+                        stringResource(R.string.main_reference),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
                     TextButton(onClick = { onSelectReference(receiver.key) }) {
-                        Text("Set reference")
+                        Text(stringResource(R.string.main_set_reference))
                     }
                 }
             }
@@ -2486,7 +2474,7 @@ private fun SpeakerTimingCard(
                         steps = MAX_RECEIVER_DELAY_MS / RECEIVER_DELAY_STEP_MS - 1,
                     )
                     Text(
-                        "$delayMs ms",
+                        stringResource(R.string.main_delay_ms, delayMs),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -2507,7 +2495,7 @@ private fun SpeakerTimingCard(
                         },
                         enabled = delayMs > 0,
                     ) {
-                        Text("−5 ms")
+                        Text(stringResource(R.string.main_minus_5_ms))
                     }
                     TextButton(
                         onClick = {
@@ -2516,7 +2504,7 @@ private fun SpeakerTimingCard(
                         },
                         enabled = delayMs != 0,
                     ) {
-                        Text("Reset")
+                        Text(stringResource(R.string.main_reset))
                     }
                     TextButton(
                         onClick = {
@@ -2531,7 +2519,7 @@ private fun SpeakerTimingCard(
                         },
                         enabled = delayMs < MAX_RECEIVER_DELAY_MS,
                     ) {
-                        Text("+5 ms")
+                        Text(stringResource(R.string.main_plus_5_ms))
                     }
                 }
             }
@@ -2552,14 +2540,18 @@ private fun DeviceRow(
 ) {
     var showDeviceMenu by remember { mutableStateOf(false) }
     val hasMenu = onChannel != null || onConfigure != null || onRemove != null
+    val context = LocalContext.current
+    val selection = if (selected) stringResource(R.string.main_selected) else stringResource(R.string.main_not_selected)
+    val selectionDescription = if (channel != ChannelMode.STEREO) {
+        stringResource(R.string.main_selected_channel, selection, channel.spokenLabel(context))
+    } else selection
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
                     this.selected = selected
-                    stateDescription = (if (selected) "Selected" else "Not selected") +
-                        if (channel != ChannelMode.STEREO) ", ${channel.spokenLabel}" else ""
+                    stateDescription = selectionDescription
                 }
                 .combinedClickable(
                     role = Role.Checkbox,
@@ -2588,11 +2580,12 @@ private fun DeviceRow(
                     Text(text = device.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         text = deviceStatusText(
+                            context = context,
                             baseStatus = when (status) {
                                 ReceiverReachability.CHECKING -> device.protocolLabel
-                                ReceiverReachability.UNREACHABLE -> "Unavailable"
-                                ReceiverReachability.DIFFERENT_RECEIVER -> "Address changed"
-                                ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> "Available"
+                                ReceiverReachability.UNREACHABLE -> stringResource(R.string.main_unavailable)
+                                ReceiverReachability.DIFFERENT_RECEIVER -> stringResource(R.string.main_address_changed)
+                                ReceiverReachability.VERIFIED, ReceiverReachability.REACHABLE -> stringResource(R.string.main_available)
                                 else -> device.protocolLabel
                             },
                             selected = selected,
@@ -2605,7 +2598,7 @@ private fun DeviceRow(
                 if (hasMenu) {
                     IconButton(onClick = { showDeviceMenu = true }) {
                         Icon(painterResource(R.drawable.ic_more_vert),
-                            contentDescription = "Options for ${device.name}")
+                            contentDescription = stringResource(R.string.main_device_options, device.name))
                     }
                 }
             }
@@ -2616,7 +2609,7 @@ private fun DeviceRow(
         ) {
             onChannel?.let { chooseChannel ->
                 DropdownMenuItem(
-                    text = { Text("Audio channel") },
+                    text = { Text(stringResource(R.string.main_audio_channel)) },
                     onClick = {
                         showDeviceMenu = false
                         chooseChannel()
@@ -2625,7 +2618,7 @@ private fun DeviceRow(
             }
             onConfigure?.let { configure ->
                 DropdownMenuItem(
-                    text = { Text("Connection options") },
+                    text = { Text(stringResource(R.string.main_connection_options)) },
                     onClick = {
                         showDeviceMenu = false
                         configure()
@@ -2634,7 +2627,7 @@ private fun DeviceRow(
             }
             onRemove?.let { remove ->
                 DropdownMenuItem(
-                    text = { Text("Remove") },
+                    text = { Text(stringResource(R.string.main_remove)) },
                     onClick = {
                         showDeviceMenu = false
                         remove()

@@ -1,0 +1,17 @@
+Lampan erfasst die Audiowiedergabe von Android-Apps und überträgt sie direkt an AirPlay-Empfänger in deinem lokalen Netzwerk.
+
+Funktionen:
+
+* Unterstützung für AirPlay 1 bei Lautsprechern wie IKEA Symfonisk und Sonos
+* Native, verschlüsselte AirPlay-2-Verbindung mit kompatiblen Empfängern wie Sony-Bravia-Fernsehern; Kopplung per Passwort oder per Code auf dem Fernseher
+* Automatische Empfängersuche und Speicherung der unterstützten Gerätefunktionen
+* Streaming an mehrere Empfänger mit manueller Anpassung der Synchronisierung
+* Audiokanal pro Lautsprecher (Stereo, links, rechts oder Mono), um zwei Lautsprecher als Stereopaar zu nutzen
+* Songtitel, Künstlername und Cover auf AirPlay-Lautsprechern und Fernsehern (Now-Playing-Version)
+* Player-Ansicht während des Streamings mit Cover, Wiedergabe/Pause, Titelsprung und Positionswahl für die aktuell wiedergebende App (Now-Playing-Version), Lautstärkeregelung und Stopp
+* Streaming im Hintergrund und Lautstärkeregelung
+* Sichere lokale Speicherung erfolgreich verifizierter Zugangsdaten für Empfänger
+
+Lampan kommt ohne Konten, Werbung, Abos, Analysedienste und Cloud-Relay aus. Audiodaten und Steuerbefehle für die Empfänger bleiben in deinem lokalen Netzwerk.
+
+Die Android-Beschränkungen für die Erfassung der Audiowiedergabe gelten weiterhin. Apps können die Erfassung ihres Audios verhindern; Lampan umgeht keinen DRM-Schutz.

@@ -1,5 +1,7 @@
 package com.egron.lampan
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
@@ -76,7 +78,7 @@ internal fun SpeakerChannelContent(
             .navigationBarsPadding(),
     ) {
         Text(
-            "Audio channel",
+            stringResource(R.string.channel_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() },
@@ -104,9 +106,9 @@ internal fun SpeakerChannelContent(
                     RadioButton(selected = option == mode, onClick = null)
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(option.label(LocalContext.current), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            option.description,
+                            option.description(LocalContext.current),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -116,8 +118,7 @@ internal fun SpeakerChannelContent(
         }
         if (streaming) {
             Text(
-                "Changes are heard after a moment. The test plays a low tone on " +
-                    "the left channel, then a higher tone on the right.",
+                stringResource(R.string.channel_test_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
@@ -125,10 +126,10 @@ internal fun SpeakerChannelContent(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (streaming) {
-                TextButton(onClick = onPlayTest) { Text("Play left/right test") }
+                TextButton(onClick = onPlayTest) { Text(stringResource(R.string.channel_test)) }
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDone) { Text("Done") }
+            TextButton(onClick = onDone) { Text(stringResource(R.string.channel_done)) }
         }
     }
 }
@@ -172,12 +173,12 @@ internal fun InlineTip(
 /** Suggestion shown when two selected speakers are named as a left/right pair. */
 @Composable
 internal fun StereoPairTip(onUsePair: () -> Unit, onNotNow: () -> Unit) = InlineTip(
-    title = "Play as a stereo pair?",
-    body = "The left speaker plays the left channel and the right speaker plays the right.",
-    actions = listOf(TipAction("Not now", onNotNow), TipAction("Use as pair", onUsePair)),
+    title = stringResource(R.string.channel_pair_title),
+    body = stringResource(R.string.channel_pair_help),
+    actions = listOf(TipAction(stringResource(R.string.channel_not_now), onNotNow), TipAction(stringResource(R.string.channel_use_pair), onUsePair)),
 )
 
-/** Confirms "Use as pair" in place of the tip, with undo and a way to hear it. */
+/** Confirms stringResource(R.string.channel_use_pair) in place of the tip, with undo and a way to hear it. */
 @Composable
 internal fun StereoPairConfirmation(
     leftName: String,
@@ -187,12 +188,12 @@ internal fun StereoPairConfirmation(
     onPlayTest: () -> Unit,
     onDone: () -> Unit,
 ) = InlineTip(
-    title = "Stereo pair on",
-    body = "$leftName plays left, $rightName plays right.",
+    title = stringResource(R.string.channel_pair_on),
+    body = stringResource(R.string.channel_pair_confirmation, leftName, rightName),
     actions = buildList {
-        add(TipAction("Undo", onUndo))
-        if (streaming) add(TipAction("Play test", onPlayTest))
-        add(TipAction("Done", onDone))
+        add(TipAction(stringResource(R.string.channel_undo), onUndo))
+        if (streaming) add(TipAction(stringResource(R.string.channel_play_test), onPlayTest))
+        add(TipAction(stringResource(R.string.channel_done), onDone))
     },
 )
 
@@ -224,7 +225,7 @@ internal fun MissingChannelWarning(notice: String, onFix: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onFix) {
-                Text("Fix", color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(stringResource(R.string.channel_fix), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }

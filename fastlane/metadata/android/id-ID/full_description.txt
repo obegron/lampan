@@ -1,0 +1,17 @@
+Lampan menangkap audio yang sedang diputar oleh aplikasi Android dan langsung mengalirkannya ke penerima AirPlay di jaringan lokal Anda.
+
+Fitur:
+
+* Dukungan AirPlay 1 untuk speaker seperti IKEA Symfonisk dan Sonos
+* Dukungan AirPlay 2 bawaan dengan enkripsi untuk penerima yang kompatibel, seperti TV Sony Bravia, dengan proses pemasangan menggunakan kata sandi atau kode yang ditampilkan di TV
+* Deteksi penerima secara otomatis serta penyimpanan informasi kemampuan perangkat
+* Streaming ke beberapa penerima dengan penyesuaian sinkronisasi manual
+* Pengaturan kanal audio untuk setiap speaker (stereo, kiri, kanan, atau mono) agar dua speaker dapat digunakan sebagai pasangan stereo
+* Judul lagu, nama artis, dan sampul album di speaker serta TV AirPlay (versi Now Playing)
+* Tampilan pemutar saat streaming, dengan sampul album, putar/jeda, lewati trek, dan penggeser posisi pemutaran aplikasi yang sedang memutar audio (versi Now Playing), serta pengatur volume dan tombol berhenti
+* Streaming di latar belakang dan kontrol volume
+* Penyimpanan lokal yang aman untuk informasi akses penerima yang berhasil diverifikasi
+
+Lampan tidak memiliki akun, iklan, langganan, analitik, atau relai cloud. Lalu lintas audio dan kontrol penerima tetap berada di jaringan lokal Anda.
+
+Pembatasan Android terhadap penangkapan audio yang sedang diputar tetap berlaku. Aplikasi dapat mencegah audionya ditangkap, dan Lampan tidak mengakali perlindungan DRM.

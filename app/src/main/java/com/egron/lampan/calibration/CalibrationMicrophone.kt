@@ -1,5 +1,6 @@
 package com.egron.lampan.calibration
 
+import com.egron.lampan.R
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -8,7 +9,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 
 /** Activity-owned continuous recording; samples never leave the phone. */
-internal class CalibrationMicrophone(context: Context) : AutoCloseable {
+internal class CalibrationMicrophone(private val context: Context) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     private val ring = ShortArray(CalibrationSignal.RATE * 20)
@@ -21,11 +22,11 @@ internal class CalibrationMicrophone(context: Context) : AutoCloseable {
 
     init {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            "Microphone permission is required"
+            context.getString(R.string.mic_permission)
         }
         val manager = context.getSystemService(AudioManager::class.java)
         val minimum = AudioRecord.getMinBufferSize(CalibrationSignal.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minimum > 0) { "Microphone sample rate is unavailable" }
+        check(minimum > 0) { context.getString(R.string.mic_sample_rate) }
         @Suppress("MissingPermission")
         val record = AudioRecord.Builder()
             .setAudioSource(MediaRecorder.AudioSource.UNPROCESSED)
@@ -34,11 +35,11 @@ internal class CalibrationMicrophone(context: Context) : AutoCloseable {
             .setBufferSizeInBytes(maxOf(minimum * 4, CalibrationSignal.RATE * 2)).build()
         recorder = record
         try {
-            check(record.state == AudioRecord.STATE_INITIALIZED) { "Microphone could not start" }
+            check(record.state == AudioRecord.STATE_INITIALIZED) { context.getString(R.string.mic_start) }
             val builtin = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-            check(builtin != null && record.setPreferredDevice(builtin)) { "Built-in microphone is unavailable" }
+            check(builtin != null && record.setPreferredDevice(builtin)) { context.getString(R.string.mic_builtin) }
             record.startRecording()
-            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone could not record" }
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { context.getString(R.string.mic_record) }
         } catch (error: Exception) {
             record.release()
             throw error
@@ -49,18 +50,18 @@ internal class CalibrationMicrophone(context: Context) : AutoCloseable {
             try {
                 while (isActive) {
                     val size = record.read(block, 0, block.size, AudioRecord.READ_BLOCKING)
-                    check(size > 0) { "Microphone recording stopped" }
+                    check(size > 0) { context.getString(R.string.mic_stopped) }
                     val route = record.routedDevice
-                    check(route?.type == AudioDeviceInfo.TYPE_BUILTIN_MIC) { "Microphone route changed" }
+                    check(route?.type == AudioDeviceInfo.TYPE_BUILTIN_MIC) { context.getString(R.string.mic_route) }
                     synchronized(lock) {
-                        check(routeId == null || routeId == route.id) { "Microphone route changed" }
+                        check(routeId == null || routeId == route.id) { context.getString(R.string.mic_route) }
                         routeId = route.id
                         repeat(size) { ring[((written + it) % ring.size).toInt()] = block[it] }
                         written += size
                         if (record.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
                             if (timestampNanos != 0L) {
                                 val predicted = timestampNanos + (stamp.framePosition - timestampFrame) * 1_000_000_000L / CalibrationSignal.RATE
-                                check(kotlin.math.abs(stamp.nanoTime - predicted) < 10_000_000L) { "Microphone clock changed; restart calibration" }
+                                check(kotlin.math.abs(stamp.nanoTime - predicted) < 10_000_000L) { context.getString(R.string.mic_clock) }
                             }
                             timestampFrame = stamp.framePosition
                             timestampNanos = stamp.nanoTime
@@ -68,7 +69,7 @@ internal class CalibrationMicrophone(context: Context) : AutoCloseable {
                     }
                 }
             } catch (error: Exception) {
-                synchronized(lock) { failure = error.message ?: "Microphone failed" }
+                synchronized(lock) { failure = error.message ?: context.getString(R.string.mic_failed) }
             }
         }
     }
@@ -92,9 +93,9 @@ internal class CalibrationMicrophone(context: Context) : AutoCloseable {
             while (true) {
                 val snapshot = synchronized(lock) {
                     check(failure == null) { failure.orEmpty() }
-                    check(timestampNanos != 0L) { "Microphone timestamps unavailable" }
+                    check(timestampNanos != 0L) { context.getString(R.string.mic_timestamps) }
                     val first = timestampFrame + (windowStart - timestampNanos) * CalibrationSignal.RATE / 1_000_000_000L
-                    check(first >= maxOf(0L, written - ring.size)) { "Recording window expired; retry this speaker" }
+                    check(first >= maxOf(0L, written - ring.size)) { context.getString(R.string.mic_window) }
                     if (first + length <= written) {
                         val startTime = timestampNanos + (first - timestampFrame) * 1_000_000_000L / CalibrationSignal.RATE
                         ShortArray(length) { ring[((first + it) % ring.size).toInt()] } to startTime

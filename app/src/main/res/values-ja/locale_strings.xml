@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">言語</string>
+    <string name="language_system_default">システムのデフォルト</string>
+    <string name="language_description">Lampan の表示言語を選択します。</string>
+    <string name="notification_listener_label">Lampan の再生中のメディア情報</string>
+</resources>
