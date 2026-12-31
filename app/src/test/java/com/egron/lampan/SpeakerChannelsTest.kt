@@ -24,8 +24,8 @@ class SpeakerChannelsTest {
         assertEquals(setOf(StereoSide.RIGHT), missingSides(listOf(ChannelMode.LEFT)))
         assertEquals(setOf(StereoSide.RIGHT), missingSides(listOf(ChannelMode.LEFT, ChannelMode.LEFT)))
         assertEquals(setOf(StereoSide.LEFT), missingSides(listOf(ChannelMode.RIGHT)))
-        assertEquals("No speaker is playing the right channel.", missingChannelNotice(listOf(ChannelMode.LEFT)))
-        assertNull(missingChannelNotice(listOf(ChannelMode.LEFT, ChannelMode.RIGHT)))
+        assertEquals(R.string.channel_missing_right, missingChannelNoticeId(listOf(ChannelMode.LEFT)))
+        assertNull(missingChannelNoticeId(listOf(ChannelMode.LEFT, ChannelMode.RIGHT)))
     }
 
     @Test
@@ -57,13 +57,10 @@ class SpeakerChannelsTest {
 
     @Test
     fun statusTextShowsOnlyNonDefaultChannel() {
-        assertEquals("Available", deviceStatusText("Available", false, ChannelMode.STEREO))
-        assertEquals("Available · Selected", deviceStatusText("Available", true, ChannelMode.STEREO))
-        assertEquals(
-            "Available · Selected · Left only",
-            deviceStatusText("Available", true, ChannelMode.LEFT),
-        )
-        assertEquals("AirPlay 2 · Mono", deviceStatusText("AirPlay 2", false, ChannelMode.MONO))
+        assertNull(deviceStatusTextId(false, ChannelMode.STEREO))
+        assertEquals(R.string.channel_device_selected, deviceStatusTextId(true, ChannelMode.STEREO))
+        assertEquals(R.string.channel_device_selected_mode, deviceStatusTextId(true, ChannelMode.LEFT))
+        assertEquals(R.string.channel_device_mode, deviceStatusTextId(false, ChannelMode.MONO))
     }
 
     @Test

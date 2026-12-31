@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">भाषा</string>
+    <string name="language_system_default">सिस्टम डिफ़ॉल्ट</string>
+    <string name="language_description">Lampan की भाषा चुनें।</string>
+    <string name="notification_listener_label">Lampan में चल रहे मीडिया की जानकारी</string>
+</resources>

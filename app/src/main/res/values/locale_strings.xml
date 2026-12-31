@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings section for changing the app's display language. -->
+    <string name="language_title">Language</string>
+    <!-- Follow the device's preferred language rather than overriding it. -->
+    <string name="language_system_default">System default</string>
+    <string name="language_description">Choose the language used by Lampan.</string>
+    <!-- Notification access system settings: label for the Now Playing variant's listener service. -->
+    <string name="notification_listener_label">Lampan now-playing information</string>
+</resources>

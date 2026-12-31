@@ -1,0 +1,1 @@
+Lampan now follows your phone's language preferences. Choose English or one of ten new translations under Settings → Language. Saved speakers stay visible when you reopen Lampan with none selected.

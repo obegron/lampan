@@ -1,5 +1,6 @@
 package com.egron.lampan
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -56,16 +57,16 @@ internal fun SpeakerVolumeCard(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Volume", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.speaker_volume), style = MaterialTheme.typography.titleMedium)
             if (levels.size == 1) {
                 val address = levels.keys.first()
                 VolumeControl(names[address] ?: address, levels.getValue(address), revision, acknowledgement) {
                     onChange(address, it)
                 }
             } else {
-                VolumeControl("All speakers", groupPercent, revision, acknowledgement) { onChange(null, it) }
+                VolumeControl(stringResource(R.string.speaker_all), groupPercent, revision, acknowledgement) { onChange(null, it) }
                 TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "Hide individual speakers" else "Individual speakers")
+                    Text(if (expanded) stringResource(R.string.speaker_hide_individual) else stringResource(R.string.speaker_individual))
                 }
                 if (expanded) {
                     levels.forEach { (address, level) ->
@@ -97,10 +98,13 @@ private fun VolumeControl(name: String, percent: Int, revision: Int, acknowledge
         draft = value.coerceIn(0, 100)
         pendingRequest = onCommit(draft)
     }
+    val decreaseDescription = stringResource(R.string.speaker_volume_decrease, name)
+    val valueDescription = stringResource(R.string.speaker_volume_value, name)
+    val increaseDescription = stringResource(R.string.speaker_volume_increase, name)
     Column {
         Text(name, style = MaterialTheme.typography.bodyMedium)
         Text(
-            "$draft%",
+            stringResource(R.string.speaker_percent, draft),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -109,7 +113,7 @@ private fun VolumeControl(name: String, percent: Int, revision: Int, acknowledge
                 onClick = { commit(draft - 2) },
                 enabled = draft > 0,
                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Decrease $name volume" },
+                    .semantics { contentDescription = decreaseDescription },
             ) { Text("−", style = MaterialTheme.typography.titleLarge) }
             Box(Modifier.weight(1f)) {
                 Slider(
@@ -122,7 +126,7 @@ private fun VolumeControl(name: String, percent: Int, revision: Int, acknowledge
                     track = { SliderDefaults.Track(it, colors = sliderColors,
                         drawStopIndicator = null, drawTick = { _, _ -> }) },
                     modifier = Modifier.fillMaxWidth()
-                        .semantics { contentDescription = "$name volume" },
+                        .semantics { contentDescription = valueDescription },
                 )
                 // This touch layer handles thumb drags only. The standard Slider below
                 // retains its keyboard and accessibility actions. Unclaimed vertical
@@ -163,7 +167,7 @@ private fun VolumeControl(name: String, percent: Int, revision: Int, acknowledge
                 onClick = { commit(draft + 2) },
                 enabled = draft < 100,
                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Increase $name volume" },
+                    .semantics { contentDescription = increaseDescription },
             ) { Text("+", style = MaterialTheme.typography.titleLarge) }
         }
     }

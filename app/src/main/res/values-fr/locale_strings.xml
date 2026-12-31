@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">Langue</string>
+    <string name="language_system_default">Langue du système</string>
+    <string name="language_description">Choisissez la langue utilisée par Lampan.</string>
+    <string name="notification_listener_label">Lampan : informations de lecture en cours</string>
+</resources>

@@ -1,0 +1,18 @@
+Lampan captura el audio que reproducen las aplicaciones de Android y lo transmite directamente a los receptores AirPlay de tu red local.
+
+Funciones:
+
+* Inglés y diez traducciones, con selección de idioma en Ajustes
+* Compatibilidad con AirPlay 1 para altavoces como IKEA Symfonisk y Sonos
+* AirPlay 2 nativo con cifrado para receptores compatibles, como televisores Sony Bravia; enlace mediante contraseña o código mostrado en el televisor
+* Detección automática de receptores y almacenamiento de las funciones compatibles de cada dispositivo
+* Transmisión a varios receptores con ajustes manuales de sincronización
+* Canal de audio por altavoz (estéreo, izquierdo, derecho o mono) para usar dos altavoces como pareja estéreo
+* Título de la canción, artista y portada en altavoces y televisores AirPlay (versión Now Playing)
+* Vista de reproductor durante la transmisión con portada, reproducción/pausa, cambio de pista y control de la posición de reproducción de la aplicación activa (versión Now Playing), volumen y parada
+* Transmisión en segundo plano y control del volumen
+* Almacenamiento local seguro de los datos de acceso a los receptores tras verificar el acceso
+
+Lampan no tiene cuentas, anuncios, suscripciones, servicios de análisis ni servidores intermediarios en la nube. El audio y el tráfico de control de los receptores permanecen en tu red local.
+
+Siguen aplicándose las restricciones de captura de audio de Android. Las aplicaciones pueden impedir que se capture su audio y Lampan no elude la protección DRM.

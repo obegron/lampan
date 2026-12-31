@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">Idioma</string>
+    <string name="language_system_default">Padrão do sistema</string>
+    <string name="language_description">Escolha o idioma usado pelo Lampan.</string>
+    <string name="notification_listener_label">Informações de reprodução do Lampan</string>
+</resources>

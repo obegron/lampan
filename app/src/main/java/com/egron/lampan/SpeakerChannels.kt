@@ -1,30 +1,7 @@
 package com.egron.lampan
 
+import android.content.Context
 import com.egron.lampan.audio.ChannelMode
-
-internal val ChannelMode.label: String
-    get() = when (this) {
-        ChannelMode.STEREO -> "Stereo"
-        ChannelMode.LEFT -> "Left only"
-        ChannelMode.RIGHT -> "Right only"
-        ChannelMode.MONO -> "Mono"
-    }
-
-internal val ChannelMode.description: String
-    get() = when (this) {
-        ChannelMode.STEREO -> "Both channels (default)"
-        ChannelMode.LEFT -> "For the left speaker of a pair"
-        ChannelMode.RIGHT -> "For the right speaker of a pair"
-        ChannelMode.MONO -> "Left and right mixed together"
-    }
-
-internal val ChannelMode.spokenLabel: String
-    get() = when (this) {
-        ChannelMode.STEREO -> "stereo"
-        ChannelMode.LEFT -> "left channel only"
-        ChannelMode.RIGHT -> "right channel only"
-        ChannelMode.MONO -> "mono"
-    }
 
 internal enum class StereoSide { LEFT, RIGHT }
 
@@ -38,13 +15,6 @@ internal fun missingSides(modes: Collection<ChannelMode>): Set<StereoSide> {
         if (ChannelMode.RIGHT !in modes) add(StereoSide.RIGHT)
     }
 }
-
-internal fun missingChannelNotice(modes: Collection<ChannelMode>): String? =
-    when (missingSides(modes)) {
-        setOf(StereoSide.LEFT) -> "No speaker is playing the left channel."
-        setOf(StereoSide.RIGHT) -> "No speaker is playing the right channel."
-        else -> null
-    }
 
 /**
  * The speaker to open when fixing a missing channel: prefer one whose name
@@ -85,12 +55,47 @@ internal fun <K> stereoPairRoles(names: Map<K, String>): Map<K, ChannelMode>? {
     return roles.takeIf { it.values.toSet() == setOf(ChannelMode.LEFT, ChannelMode.RIGHT) }
 }
 
-internal fun deviceStatusText(
-    baseStatus: String,
-    selected: Boolean,
-    channel: ChannelMode,
-): String = buildString {
-    append(baseStatus)
-    if (selected) append(" · Selected")
-    if (channel != ChannelMode.STEREO) append(" · ").append(channel.label)
+internal fun ChannelMode.label(context: Context): String = when (this) {
+    ChannelMode.STEREO -> context.getString(R.string.channel_label_stereo)
+    ChannelMode.LEFT -> context.getString(R.string.channel_label_left)
+    ChannelMode.RIGHT -> context.getString(R.string.channel_label_right)
+    ChannelMode.MONO -> context.getString(R.string.channel_label_mono)
 }
+
+internal fun ChannelMode.description(context: Context): String = when (this) {
+    ChannelMode.STEREO -> context.getString(R.string.channel_description_stereo)
+    ChannelMode.LEFT -> context.getString(R.string.channel_description_left)
+    ChannelMode.RIGHT -> context.getString(R.string.channel_description_right)
+    ChannelMode.MONO -> context.getString(R.string.channel_description_mono)
+}
+
+internal fun ChannelMode.spokenLabel(context: Context): String = when (this) {
+    ChannelMode.STEREO -> context.getString(R.string.channel_spokenlabel_stereo)
+    ChannelMode.LEFT -> context.getString(R.string.channel_spokenlabel_left)
+    ChannelMode.RIGHT -> context.getString(R.string.channel_spokenlabel_right)
+    ChannelMode.MONO -> context.getString(R.string.channel_spokenlabel_mono)
+}
+
+internal fun missingChannelNoticeId(modes: Collection<ChannelMode>): Int? =
+    when (missingSides(modes)) {
+        setOf(StereoSide.LEFT) -> R.string.channel_missing_left
+        setOf(StereoSide.RIGHT) -> R.string.channel_missing_right
+        else -> null
+    }
+
+internal fun missingChannelNotice(context: Context, modes: Collection<ChannelMode>): String? =
+    missingChannelNoticeId(modes)?.let(context::getString)
+
+internal fun deviceStatusTextId(selected: Boolean, channel: ChannelMode): Int? = when {
+    selected && channel != ChannelMode.STEREO -> R.string.channel_device_selected_mode
+    selected -> R.string.channel_device_selected
+    channel != ChannelMode.STEREO -> R.string.channel_device_mode
+    else -> null
+}
+
+internal fun deviceStatusText(context: Context, baseStatus: String, selected: Boolean, channel: ChannelMode): String =
+    when (val id = deviceStatusTextId(selected, channel)) {
+        null -> baseStatus
+        R.string.channel_device_selected -> context.getString(id, baseStatus)
+        else -> context.getString(id, baseStatus, channel.label(context))
+    }

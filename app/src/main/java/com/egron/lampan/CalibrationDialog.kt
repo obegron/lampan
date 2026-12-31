@@ -1,9 +1,11 @@
 package com.egron.lampan
 
+import androidx.compose.ui.res.stringResource
 import android.content.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -22,6 +24,7 @@ internal fun CalibrationDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val token = remember { UUID.randomUUID().toString() }
@@ -61,7 +64,7 @@ internal fun CalibrationDialog(
             ready = true
         } catch (failure: Exception) {
             if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-            error = failure.message ?: "Could not start the microphone"
+            error = failure.message ?: resources.getString(R.string.calibration_start_failed)
         } finally { busy = false }
     }
     LaunchedEffect(token) {
@@ -73,15 +76,13 @@ internal fun CalibrationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (verified) "Speakers calibrated" else if (proposed != null) "Verify speaker timing" else "Automatic speaker timing") },
+        title = { Text(if (verified) stringResource(R.string.calibration_complete) else if (proposed != null) stringResource(R.string.calibration_verify) else stringResource(R.string.calibration_auto)) },
         text = {
             Text(error ?: when {
-                !ready -> "Preparing the microphone…"
-                verified -> "Timing measurements agree. Save these settings to resume playback."
-                busy -> "Listening to three quiet test sounds from ${receiver.name}. Keep the phone still."
-                else -> "Hold the phone about 10–20 cm from ${receiver.name}, with the microphone uncovered. " +
-                    "Use a similar distance for every speaker. ${index + 1} of ${receivers.size}. " +
-                    if (proposed == null) "You'll hear only test sounds during calibration." else "This second pass checks the adjustment before saving."
+                !ready -> stringResource(R.string.calibration_preparing)
+                verified -> stringResource(R.string.calibration_agree)
+                busy -> stringResource(R.string.calibration_listening, receiver.name)
+                else -> if (proposed == null) stringResource(R.string.calibration_hold_first, receiver.name, index + 1, receivers.size) else stringResource(R.string.calibration_hold_second, receiver.name, index + 1, receivers.size)
             })
         },
         confirmButton = {
@@ -112,12 +113,12 @@ internal fun CalibrationDialog(
                                 } else index++
                             } else {
                                 check(abs(residual - measured.getValue(receiver.key)) <= 15.0) {
-                                    "Timing changed since the first pass. Cancel and restart calibration"
+                                    resources.getString(R.string.calibration_changed)
                                 }
                                 verification[receiver.key] = residual + profile.delaysMs.getValue(receiver.key)
                                 if (index == receivers.lastIndex) {
                                     check(verification.values.max() - verification.values.min() <= 15.0) {
-                                        "Speakers did not follow the correction consistently. Cancel and restart calibration"
+                                        resources.getString(R.string.calibration_inconsistent)
                                     }
                                     verified = true
                                 } else index++
@@ -125,12 +126,12 @@ internal fun CalibrationDialog(
                         }
                     } catch (failure: Exception) {
                         if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                        error = failure.message ?: "Measurement failed; please try again"
+                        error = failure.message ?: resources.getString(R.string.calibration_measure_failed)
                     } finally { busy = false }
                 }
-            }) { Text(if (verified) "Save timing" else "I'm near this speaker") }
+            }) { Text(if (verified) stringResource(R.string.calibration_save) else stringResource(R.string.calibration_near)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.calibration_cancel)) } },
     )
 }
 

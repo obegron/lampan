@@ -1,11 +1,15 @@
 package com.egron.lampan
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import androidx.core.content.ContextCompat
 import android.media.projection.MediaProjectionManager
 import android.media.AudioManager
 import android.os.Build
@@ -74,7 +78,7 @@ class AudioCaptureService : Service() {
             "START" -> {
                 if (hasActiveStream()) {
                     sendReceiverStateBroadcast(
-                        error = "Lampan is already streaming; disconnect it before starting again",
+                        error = localizedString(R.string.service_already_streaming),
                     )
                     return START_NOT_STICKY
                 }
@@ -126,6 +130,7 @@ class AudioCaptureService : Service() {
                 val active = hasActiveStream()
                 sendReceiverStateBroadcast()
                 if (!active) stopSelf(startId)
+                else refreshForegroundNotification()
             }
             ACTION_REFRESH_NOW_PLAYING -> {
                 if (hasActiveStream()) {
@@ -193,21 +198,46 @@ class AudioCaptureService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startForegroundService() {
+    private fun localizedString(id: Int, vararg args: Any): String =
+        ContextCompat.getContextForLanguage(this).let { context ->
+            if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
+        }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (hasActiveStream()) refreshForegroundNotification()
+    }
+
+    private fun refreshForegroundNotification() {
+        // Updating the existing notification must not promote the service again
+        // or interfere with the existing MediaProjection permission/session.
+        val notification = streamingNotification()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            getSystemService(NotificationManager::class.java).notify(1, notification)
+        }
+    }
+
+    private fun streamingNotification(): Notification {
         val channelId = "AudioCaptureChannel"
         val channel = NotificationChannel(
             channelId,
-            "Audio Capture Service",
+            localizedString(R.string.service_channel_name),
             NotificationManager.IMPORTANCE_LOW
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Lampan")
-            .setContentText("Streaming Audio...")
+        return NotificationCompat.Builder(this, channelId)
+            .setContentTitle(localizedString(R.string.app_name))
+            .setContentText(localizedString(R.string.service_streaming_audio))
             .setSmallIcon(android.R.drawable.ic_media_play) // Using system drawable for now
             .build()
+    }
 
+    private fun startForegroundService() {
+        val notification = streamingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
@@ -375,14 +405,14 @@ class AudioCaptureService : Service() {
                     startNowPlayingMonitor()
                 } catch (e: Exception) {
                     e.printStackTrace()
-                    sendErrorBroadcast("Connection failed: ${e.message}")
+                    sendErrorBroadcast(localizedString(R.string.service_connection_failed, e.localizedMessage.orEmpty()), "Connection failed: ${e.message}")
                     stopCapture()
                     stopSelf()
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            sendErrorBroadcast("Failed to start capture: ${e.message}")
+            sendErrorBroadcast(localizedString(R.string.service_capture_failed, e.localizedMessage.orEmpty()), "Failed to start capture: ${e.message}")
             stopCapture()
             stopSelf()
         }
@@ -395,9 +425,10 @@ class AudioCaptureService : Service() {
         sendBroadcast(intent)
     }
 
-    private fun sendErrorBroadcast(msg: String) {
+    private fun sendErrorBroadcast(msg: String, diagnostic: String) {
         val intent = Intent("com.egron.lampan.ERROR")
         intent.putExtra("ERROR_MSG", msg)
+        intent.putExtra("ERROR_LOG_MSG", diagnostic)
         intent.setPackage(packageName) // Explicit intent for security
         sendBroadcast(intent)
     }
@@ -405,12 +436,12 @@ class AudioCaptureService : Service() {
     private suspend fun addReceiver(address: String, enteredPassword: String?) {
         receiverChangeMutex.withLock {
             if (synchronized(receiverSessionLock) { calibration != null }) {
-                sendReceiverStateBroadcast(error = "Finish calibration before changing speakers")
+                sendReceiverStateBroadcast(error = localizedString(R.string.service_calibration_before_change))
                 return
             }
             if (!captureStarted) {
                 sendReceiverStateBroadcast(
-                    error = "Wait for the current stream to finish connecting before adding a receiver",
+                    error = localizedString(R.string.service_connecting_wait),
                 )
                 return
             }
@@ -448,13 +479,13 @@ class AudioCaptureService : Service() {
                     synchronizeImmediately = false,
                 )
                 if (!captureStarted) {
-                    throw IllegalStateException("The stream was stopped while adding ${target.name}")
+                    throw IllegalStateException(localizedString(R.string.service_stopped_adding, target.name))
                 }
 
                 synchronized(receiverSessionLock) {
-                    val timeline = requireNotNull(groupTimeline) { "Waiting for captured audio" }
-                    check(captureStarted) { "Stream stopped while connecting" }
-                    check(calibration == null) { "Finish calibration before changing speakers" }
+                    val timeline = requireNotNull(groupTimeline) { localizedString(R.string.service_wait_audio) }
+                    check(captureStarted) { localizedString(R.string.service_stopped_connecting) }
+                    check(calibration == null) { localizedString(R.string.service_calibration_before_change) }
                     session.synchronizeAtNanos(timeline.timeAt(timeline.nextFrame))
                     receiverSessions = receiverSessions + (address to session)
                     speakerVolumes = speakerVolumes.add(address, (receiverVolume * 100).roundToInt())
@@ -469,7 +500,7 @@ class AudioCaptureService : Service() {
             } catch (error: Exception) {
                 prepared?.stop()
                 sendReceiverStateBroadcast(
-                    error = "Could not add $address: ${error.message}",
+                    error = localizedString(R.string.service_could_not_add, address, error.message.orEmpty()),
                 )
             }
         }
@@ -478,12 +509,12 @@ class AudioCaptureService : Service() {
     private suspend fun removeReceiver(address: String) {
         receiverChangeMutex.withLock {
             if (synchronized(receiverSessionLock) { calibration != null }) {
-                sendReceiverStateBroadcast(error = "Finish calibration before changing speakers")
+                sendReceiverStateBroadcast(error = localizedString(R.string.service_calibration_before_change))
                 return
             }
             val removed = synchronized(receiverSessionLock) {
                 if (calibration != null) {
-                    sendReceiverStateBroadcast(error = "Finish calibration before changing speakers")
+                    sendReceiverStateBroadcast(error = localizedString(R.string.service_calibration_before_change))
                     return
                 }
                 if (receiverSessions.size <= 1) {
@@ -500,7 +531,7 @@ class AudioCaptureService : Service() {
             }
             if (removed == null) {
                 val message = if (address in receiverSessionAddresses()) {
-                    "Use Disconnect to stop the final receiver"
+                    localizedString(R.string.service_stop_final)
                 } else {
                     null
                 }
@@ -641,7 +672,7 @@ class AudioCaptureService : Service() {
                 true
             }
         }
-        sendReceiverStateBroadcast(if (applied) null else "Receiver is not currently streaming")
+        sendReceiverStateBroadcast(if (applied) null else localizedString(R.string.service_receiver_not_streaming))
     }
 
     private fun setGroupDelays(delaysMs: Map<String, Int>) {
@@ -654,7 +685,7 @@ class AudioCaptureService : Service() {
                 true
             }
         }
-        sendReceiverStateBroadcast(if (applied) null else "The selected receiver group is not streaming")
+        sendReceiverStateBroadcast(if (applied) null else localizedString(R.string.service_group_not_streaming))
     }
 
     // Called under receiverSessionLock, so commands and PCM boundaries are atomic.
@@ -678,19 +709,19 @@ class AudioCaptureService : Service() {
             synchronized(receiverSessionLock) {
                 val operation = intent.getStringExtra("OP")
                 if (operation == "begin") {
-                    check(captureStarted && groupTimeline != null) { "Start streaming before calibration" }
-                    check(calibration == null) { "Calibration is already running" }
-                    check(intent.getStringArrayListExtra("ADDRESSES")?.toSet() == receiverSessions.keys) { "Speaker group changed" }
+                    check(captureStarted && groupTimeline != null) { localizedString(R.string.service_start_calibration) }
+                    check(calibration == null) { localizedString(R.string.service_calibration_running) }
+                    check(intent.getStringArrayListExtra("ADDRESSES")?.toSet() == receiverSessions.keys) { localizedString(R.string.service_group_changed) }
                     calibration = CalibrationRun(token, receiverDelaysMs.toMap())
                 } else {
-                    val run = requireNotNull(calibration) { "Calibration ended; please start again" }
-                    check(run.token == token) { "Calibration session changed" }
+                    val run = requireNotNull(calibration) { localizedString(R.string.service_calibration_ended) }
+                    check(run.token == token) { localizedString(R.string.service_calibration_changed) }
                     run.lastContact = System.nanoTime()
                     when (operation) {
                         "probe" -> {
                             val timeline = requireNotNull(groupTimeline)
                             val address = intent.getStringExtra("ADDRESS").orEmpty()
-                            check(address in receiverSessions) { "Speaker disconnected" }
+                            check(address in receiverSessions) { localizedString(R.string.service_speaker_disconnected) }
                             run.speaker = address
                             run.probeFrame = timeline.nextFrame + CalibrationSignal.RATE
                             response.putExtra("EXPECTED", LongArray(3) { index ->
@@ -701,8 +732,8 @@ class AudioCaptureService : Service() {
                         "apply" -> {
                             val addresses = intent.getStringArrayListExtra("ADDRESSES").orEmpty()
                             val delays = intent.getIntegerArrayListExtra("DELAYS").orEmpty()
-                            check(addresses.toSet() == receiverSessions.keys && addresses.size == delays.size) { "Speaker group changed" }
-                            check(delays.all { it in 0..MAX_RECEIVER_DELAY_MS }) { "Required correction exceeds the supported range" }
+                            check(addresses.toSet() == receiverSessions.keys && addresses.size == delays.size) { localizedString(R.string.service_group_changed) }
+                            check(delays.all { it in 0..MAX_RECEIVER_DELAY_MS }) { localizedString(R.string.service_required_correction) }
                             addresses.zip(delays).forEach { (address, delay) ->
                                 receiverSessions.getValue(address).shiftDelay(delay - (receiverDelaysMs[address] ?: 0))
                             }
@@ -716,7 +747,7 @@ class AudioCaptureService : Service() {
                 }
             }
         } catch (error: Exception) {
-            response.putExtra("ERROR", error.message ?: "Calibration failed")
+            response.putExtra("ERROR", error.message ?: localizedString(R.string.service_calibration_failed))
         }
         sendBroadcast(response)
     }
@@ -800,7 +831,7 @@ class AudioCaptureService : Service() {
                 phoneMediaMute.restore()
             }
         } catch (error: Exception) {
-            sendReceiverStateBroadcast(error = "Could not change phone media mute: ${error.message}")
+            sendReceiverStateBroadcast(error = localizedString(R.string.service_failed_mute, error.message.orEmpty()))
         }
     }
 
@@ -851,9 +882,7 @@ class AudioCaptureService : Service() {
             }
         }
         sendReceiverStateBroadcast(
-            error = failed.takeIf { it.isNotEmpty() }?.joinToString(
-                prefix = "Could not change volume on ",
-            ),
+            error = failed.takeIf { it.isNotEmpty() }?.let { localizedString(R.string.service_volume_failed, it.joinToString()) },
             volumeRequestId = requestId,
         )
     }

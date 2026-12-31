@@ -1,0 +1,18 @@
+Lampan fångar upp ljud som spelas upp i Android-appar och strömmar det direkt till AirPlay-mottagare i ditt lokala nätverk.
+
+Funktioner:
+
+* Engelska och tio andra språk som du kan välja i inställningarna
+* Stöd för AirPlay 1 för högtalare som IKEA Symfonisk och Sonos
+* Inbyggt stöd för krypterad AirPlay 2 med kompatibla mottagare, till exempel Sony Bravia-tv; parkoppling med lösenord eller en kod som visas på tv:n
+* Automatisk upptäckt av mottagare och sparad information om enheternas funktioner
+* Strömning till flera mottagare med manuell justering av synkroniseringen
+* Ljudkanal per högtalare (stereo, vänster, höger eller mono), så att två högtalare kan bilda ett stereopar
+* Låttitel, artist och omslagsbild på AirPlay-högtalare och tv-apparater (Now Playing-versionen)
+* En spelarvy under strömning med omslagsbild, spela upp/pausa, byta låt och ändra uppspelningsposition i appen som spelar upp ljud (Now Playing-versionen), volymkontroll och möjlighet att stoppa strömningen
+* Strömning i bakgrunden och volymkontroll
+* Säker lokal lagring av verifierade åtkomstuppgifter till mottagare
+
+Lampan har inga konton, annonser, prenumerationer, analystjänster eller molnreläer. Ljud och styrtrafik till mottagarna stannar i ditt lokala nätverk.
+
+Androids begränsningar för att fånga upp uppspelningsljud gäller fortfarande. Appar kan hindra att deras ljud fångas upp, och Lampan kringgår inte DRM-skydd.

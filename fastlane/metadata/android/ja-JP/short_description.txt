@@ -1,0 +1,1 @@
+Android の音声を AirPlay 対応スピーカーやテレビに配信

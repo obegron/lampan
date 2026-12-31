@@ -1,6 +1,7 @@
 package com.egron.lampan
 
 import android.content.Context
+import androidx.core.content.ContextCompat
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.egron.lampan.raop.HomeKitPairingCredentials
@@ -17,7 +18,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Stores receiver pairing identities encrypted by a non-exportable Android Keystore key. */
-class AirPlay2CredentialStore(context: Context) {
+class AirPlay2CredentialStore(private val context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     fun load(receiver: String): HomeKitPairingCredentials? {
@@ -28,6 +29,7 @@ class AirPlay2CredentialStore(context: Context) {
             throw AirPlay2CredentialStoreException(
                 "The saved AirPlay 2 pairing could not be unlocked; forget it and pair again",
                 error,
+                ContextCompat.getContextForLanguage(context).getString(R.string.credential_pairing_unlock),
             )
         }
     }
@@ -44,6 +46,7 @@ class AirPlay2CredentialStore(context: Context) {
             throw AirPlay2CredentialStoreException(
                 "Could not protect the AirPlay 2 pairing with Android Keystore",
                 error,
+                ContextCompat.getContextForLanguage(context).getString(R.string.credential_pairing_protect),
             )
         }
     }
@@ -62,12 +65,13 @@ class AirPlay2CredentialStore(context: Context) {
             throw AirPlay2CredentialStoreException(
                 "The saved AirPlay password could not be unlocked; forget it and enter it again",
                 error,
+                ContextCompat.getContextForLanguage(context).getString(R.string.credential_password_unlock),
             )
         }
     }
 
     fun savePassword(receiver: String, password: String) {
-        require(password.isNotEmpty()) { "AirPlay password must not be empty" }
+        require(password.isNotEmpty()) { context.getString(R.string.credential_empty_password) }
         try {
             preferences.edit()
                 .putString(
@@ -79,6 +83,7 @@ class AirPlay2CredentialStore(context: Context) {
             throw AirPlay2CredentialStoreException(
                 "Could not protect the AirPlay password with Android Keystore",
                 error,
+                ContextCompat.getContextForLanguage(context).getString(R.string.credential_password_protect),
             )
         }
     }
@@ -149,8 +154,10 @@ class AirPlay2CredentialStore(context: Context) {
     }
 }
 
-class AirPlay2CredentialStoreException(message: String, cause: Throwable? = null) :
-    Exception(message, cause)
+class AirPlay2CredentialStoreException(message: String, cause: Throwable? = null, private val userMessage: String = message) :
+    Exception(message, cause) {
+    override fun getLocalizedMessage(): String = userMessage
+}
 
 internal object AirPlay2CredentialCodec {
     private const val FORMAT_VERSION = 1

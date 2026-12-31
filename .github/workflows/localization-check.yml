@@ -1,0 +1,32 @@
+name: Localization checks
+
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'fastlane/**'
+      - 'scripts/check-translations.py'
+      - '.github/workflows/localization-check.yml'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Validate resources and translated listings
+        run: python3 scripts/check-translations.py
+      - name: Build and test both flavors
+        run: |
+          chmod +x gradlew
+          ./gradlew testStandardDebugUnitTest testNowPlayingDebugUnitTest assembleStandardDebug assembleNowPlayingDebug lintStandardDebug lintNowPlayingDebug
